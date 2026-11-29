@@ -1,4 +1,4 @@
-"""server.py — sTONks: оплата товаров реальными Stars (XTR), игры на демо-баллах, фиксы мин/ракеты"""
+"""server.py — sTONks: кошелёк Stars (пополнение XTR 1:1, админ-кредит, оплата товаров), игры на демо-баллах"""
 import os, re, time, math, random, uuid
 from pathlib import Path
 import aiohttp
@@ -72,9 +72,9 @@ def init_db():
         cur.execute("""CREATE TABLE IF NOT EXISTS shop_users(
             id TEXT PRIMARY KEY, name TEXT, phone TEXT, username TEXT,
             registered BOOLEAN DEFAULT FALSE,
-            stars BIGINT DEFAULT 0, free_ready_at BIGINT DEFAULT 0, updated BIGINT)""")
+            stars BIGINT DEFAULT 0, wallet BIGINT DEFAULT 0, free_ready_at BIGINT DEFAULT 0, updated BIGINT)""")
         for col in ("name TEXT", "phone TEXT", "username TEXT", "registered BOOLEAN DEFAULT FALSE",
-                    "rocket_n BIGINT DEFAULT 0", "mines_n BIGINT DEFAULT 0"):
+                    "rocket_n BIGINT DEFAULT 0", "mines_n BIGINT DEFAULT 0", "wallet BIGINT DEFAULT 0"):
             cur.execute(f"ALTER TABLE shop_users ADD COLUMN IF NOT EXISTS {col}")
         cur.execute("CREATE TABLE IF NOT EXISTS shop_meta(key TEXT PRIMARY KEY, value TEXT)")
         cur.execute("CREATE TABLE IF NOT EXISTS shop_promos(code TEXT PRIMARY KEY, reward BIGINT, max_uses INT, uses INT DEFAULT 0)")
@@ -91,6 +91,7 @@ def init_db():
 
 class IdIn(BaseModel): id: str
 class AddIn(BaseModel): id: str; amount: int
+class WalletIn(BaseModel): id: str; stars: int
 class ProbIn(BaseModel): key: str; chances: list
 class RegIn(BaseModel): id: str; phone: str = ""; name: str = "user"; username: str = ""
 class OrderIn(BaseModel): id: str; product: str; options: str = ""; comment: str = ""
@@ -114,7 +115,7 @@ def startup():
 def serve_index():
     html = INDEX.read_text(encoding="utf-8")
     if "banners.js" not in html:
-        html = html.replace("</body>", '<script src="/static/banners.js?v=18"></script></body>')
+        html = html.replace("</body>", '<script src="/static/banners.js?v=20"></script></body>')
     return HTMLResponse(html)
 
 @app.get("/")
@@ -168,18 +169,18 @@ async def check_sub(uid: str):
     except Exception:
         return {"subscribed": False, "status": "?"}
 
-EMPTY = {"stars": 0, "free_ready_at": 0, "registered": False, "phone": "", "username": "", "name": "", "rocket_n": 0, "mines_n": 0}
+EMPTY = {"stars": 0, "wallet": 0, "free_ready_at": 0, "registered": False, "phone": "", "username": "", "name": "", "rocket_n": 0, "mines_n": 0}
 
 def get_user(uid):
     c = conn()
     if c:
         with c.cursor() as cur:
-            cur.execute("SELECT stars, free_ready_at, registered, phone, username, name, rocket_n, mines_n FROM shop_users WHERE id=%s", (uid,))
+            cur.execute("SELECT stars, free_ready_at, registered, phone, username, name, rocket_n, mines_n, wallet FROM shop_users WHERE id=%s", (uid,))
             r = cur.fetchone()
         c.close()
         if r: return {"stars": int(r[0] or 0), "free_ready_at": int(r[1] or 0), "registered": bool(r[2]),
                       "phone": r[3] or "", "username": r[4] or "", "name": r[5] or "",
-                      "rocket_n": int(r[6] or 0), "mines_n": int(r[7] or 0)}
+                      "rocket_n": int(r[6] or 0), "mines_n": int(r[7] or 0), "wallet": int(r[8] or 0)}
         return None
     return MEM["users"].get(uid)
 
@@ -188,13 +189,13 @@ def save_user(uid, u):
     c = conn()
     if c:
         with c.cursor() as cur:
-            cur.execute("""INSERT INTO shop_users(id,name,phone,username,registered,stars,free_ready_at,updated,rocket_n,mines_n)
-                VALUES(%s,%s,%s,%s,%s,%s,%s,%s,%s,%s)
+            cur.execute("""INSERT INTO shop_users(id,name,phone,username,registered,stars,wallet,free_ready_at,updated,rocket_n,mines_n)
+                VALUES(%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s)
                 ON CONFLICT(id) DO UPDATE SET name=EXCLUDED.name, phone=EXCLUDED.phone, username=EXCLUDED.username,
-                registered=EXCLUDED.registered, stars=EXCLUDED.stars, free_ready_at=EXCLUDED.free_ready_at,
+                registered=EXCLUDED.registered, stars=EXCLUDED.stars, wallet=EXCLUDED.wallet, free_ready_at=EXCLUDED.free_ready_at,
                 updated=EXCLUDED.updated, rocket_n=EXCLUDED.rocket_n, mines_n=EXCLUDED.mines_n""",
                 (uid, u.get("name",""), u.get("phone",""), u.get("username",""), u.get("registered",False),
-                 u["stars"], u["free_ready_at"], now, u.get("rocket_n",0), u.get("mines_n",0)))
+                 u["stars"], u.get("wallet",0), u["free_ready_at"], now, u.get("rocket_n",0), u.get("mines_n",0)))
         c.close()
     else:
         MEM["users"][uid] = u
@@ -204,7 +205,7 @@ async def me(id: str):
     u = get_user(id) or dict(EMPTY)
     sub = await check_sub(id)
     now = int(time.time())
-    return {"stars": u["stars"], "subscribed": sub["subscribed"], "registered": bool(u["registered"]),
+    return {"stars": u["stars"], "wallet": u.get("wallet",0), "subscribed": sub["subscribed"], "registered": bool(u["registered"]),
             "free_in": max(0, u["free_ready_at"] - now), "sub_diag": sub,
             "is_staff": id == ADMIN_ID or id == get_meta("manager_id")}
 
@@ -223,6 +224,51 @@ def setmanager(r: IdIn, req: Request):
 
 @app.get("/api/shop/manager")
 def manager(): return {"id": get_meta("manager_id") or ""}
+
+@app.post("/api/shop/wallet_invoice")
+async def wallet_invoice(w: WalletIn):
+    u = get_user(w.id)
+    if not u or not u.get("registered"): raise HTTPException(400, "not registered")
+    if not (10 <= w.stars <= 100000): raise HTTPException(400, "stars 10..100000")
+    if not BOT_TOKEN: raise HTTPException(500, "no bot token")
+    payload = f"WALLET:{w.id}:{w.stars}"
+    async with aiohttp.ClientSession() as s:
+        async with s.post(f"https://api.telegram.org/bot{BOT_TOKEN}/createInvoiceLink", json={
+            "title": "Пополнение баланса sTONks", "description": f"{w.stars} Stars на баланс магазина",
+            "payload": payload, "currency": "XTR",
+            "prices": [{"label": f"{w.stars} Stars", "amount": w.stars}]}) as r:
+            d = await r.json()
+    if not d.get("ok"): raise HTTPException(500, d.get("description", "invoice failed"))
+    return {"ok": True, "url": d["result"], "stars": w.stars}
+
+@app.post("/api/shop/wallet_credit")
+def wallet_credit(w: WalletIn, req: Request):
+    if not is_staff(req): raise HTTPException(403, "staff only")
+    u = get_user(w.id) or dict(EMPTY)
+    u["wallet"] = max(0, u.get("wallet",0) + w.stars)
+    save_user(w.id, u)
+    return {"ok": True, "wallet": u["wallet"]}
+
+@app.post("/api/shop/order_wallet")
+async def order_wallet(o: OrderIn):
+    u = get_user(o.id)
+    if not u or not u.get("registered"): raise HTTPException(400, "not registered")
+    table = STAR_PRICES.get(o.product)
+    if not table: raise HTTPException(400, "product not payable")
+    price = table.get(o.options, table.get("default"))
+    if not price: raise HTTPException(400, "unknown option")
+    if u.get("wallet",0) < price: return {"ok": False, "reason": "insufficient", "price": price, "wallet": u.get("wallet",0)}
+    u["wallet"] -= price; save_user(o.id, u)
+    oid = uuid.uuid4().hex[:10]
+    mgr = get_meta("manager_id")
+    if mgr:
+        text = (f"💰 <b>ОПЛАЧЕНО с баланса</b> <code>{oid}</code>\n🛒 {o.product} · {o.options}\n⭐ {price} Stars\n"
+                f"👤 {u.get('name','?')} (@{u.get('username','—')}) id <code>{o.id}</code>\nВыдай товар.")
+        async with aiohttp.ClientSession() as s:
+            async with s.post(f"https://api.telegram.org/bot{BOT_TOKEN}/sendMessage",
+                              json={"chat_id": int(mgr), "text": text, "parse_mode": "HTML"}) as r:
+                pass
+    return {"ok": True, "oid": oid, "price": price, "wallet": u["wallet"]}
 
 def order_save(oid, o):
     c = conn()

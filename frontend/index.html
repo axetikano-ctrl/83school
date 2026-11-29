@@ -88,6 +88,10 @@ body.fs header{top:calc(56px + env(safe-area-inset-top))}
 .sec .btn{background:var(--card2);border:1px solid var(--line);border-radius:9px;padding:8px 12px;font-size:12px;font-weight:700;color:var(--muted)}
 .sec .btn:hover{color:var(--text)}
 .livedot{width:7px;height:7px;border-radius:50%;background:var(--green);animation:livedot 1.6s infinite}
+.balbar{display:flex;align-items:center;gap:10px;background:var(--card);border:1px solid var(--line);border-radius:12px;padding:12px 16px;margin:0 0 12px}
+.balbar .icf{color:var(--amber)}
+.balbar .v{font-size:20px;font-weight:800}
+.balbar .l{font-size:10px;color:var(--muted);letter-spacing:.5px}
 .brail{display:flex;gap:10px;overflow-x:auto;padding:2px 2px 12px;scroll-snap-type:x mandatory;margin-bottom:16px}
 .brc{position:relative;flex:0 0 168px;height:196px;border-radius:12px;overflow:hidden;border:1px solid var(--line);cursor:pointer;scroll-snap-align:start;transition:border-color .2s;background:var(--card)}
 .brc:hover{border-color:var(--line2)}
@@ -342,7 +346,7 @@ h1{font-size:21px;font-weight:800;margin:12px 0 10px}
 <header><div class="hin">
   <div class="logo">S</div><div class="word">s<b>TON</b>ks</div>
   <div class="stars-pill"><span class="coin"><svg class="icf"><use href="#i-star"/></svg></span><span class="pv"><b id="pillVal">0</b> Stars</span></div>
-  <button class="hbtn" data-topup title="Оплата звёздами"><svg class="ic"><use href="#i-plus"/></svg></button>
+  <button class="hbtn" data-topup title="Пополнить баланс"><svg class="ic"><use href="#i-plus"/></svg></button>
   <div class="lang"><button id="langRu" class="on">RU</button><button id="langUz">UZ</button></div>
   <button class="hbtn" id="soundBtn"><svg class="ic" id="soundIcon"><use href="#i-sound"/></svg></button>
   <button class="hbtn" id="fsBtn"><svg class="ic"><use href="#i-fs"/></svg></button>
@@ -427,6 +431,7 @@ h1{font-size:21px;font-weight:800;margin:12px 0 10px}
 <div id="playScreen" class="screen">
   <div id="playHub">
     <div class="sec"><span class="t" data-i18n="playT">Плей</span></div>
+    <div class="balbar"><svg class="icf"><use href="#i-star"/></svg><div><div class="v" id="demoBar">0</div><div class="l">ДЕМО-БАЛЛОВ (игры)</div></div></div>
     <div class="playgrid">
       <div class="pgame pg5 pg-wide" data-search="ракета rocket crash" data-game="rocket"><div class="bg"></div><img class="pimg" data-b="raketa" alt="" onload="this.parentNode.classList.add('has')" onerror="this.remove()"><div class="shade"></div><svg class="art"><use href="#a-rocket"/></svg><div class="nm" data-i18n="gRocket">Ракета</div><div class="sb" data-i18n="gRocketS">деп от 100 · успей забрать до взрыва</div><div class="go" data-i18n="play">Играть</div></div>
       <div class="pgame pg1" data-search="кейсы cases" data-game="cases"><div class="bg"></div><img class="pimg" data-b="cases" alt="" onload="this.parentNode.classList.add('has')" onerror="this.remove()"><div class="shade"></div><svg class="art"><use href="#a-case"/></svg><div class="nm" data-i18n="gCases">Кейсы</div><div class="sb" data-i18n="gCasesS">фри раз в 24ч · платный 300</div><div class="go" data-i18n="play">Играть</div></div>
@@ -510,7 +515,8 @@ h1{font-size:21px;font-weight:800;margin:12px 0 10px}
 
 <div id="profileScreen" class="screen">
   <h1 data-i18n="profile">Профиль</h1>
-  <div class="mrow"><span class="icw"><svg class="ic"><use href="#i-star"/></svg></span><div><div class="t" data-i18n="points">БАЛЛОВ</div><div class="s" id="balPr">0</div></div><button data-topup style="margin-left:auto;background:var(--card2);border:1px solid var(--line);border-radius:9px;padding:8px 12px;font-size:12px;font-weight:700;color:var(--green)" data-i18n="topup">Оплата звёздами</button></div>
+  <div class="mrow"><span class="icw"><svg class="ic"><use href="#i-star"/></svg></span><div><div class="t">Кошелёк Stars</div><div class="s" id="walPr">0</div></div><button data-topup style="margin-left:auto;background:var(--amber);color:#1a1206;border-radius:9px;padding:8px 12px;font-size:12px;font-weight:800">Пополнить</button></div>
+  <div class="mrow"><span class="icw"><svg class="ic"><use href="#i-gem"/></svg></span><div><div class="t" data-i18n="points">ДЕМО-БАЛЛОВ</div><div class="s" id="balPr">0</div></div></div>
   <div class="stats" style="grid-template-columns:1fr 1fr">
     <div class="stat"><div class="v" id="prWon">0</div><div class="l" data-i18n="wonTotal">выиграно за сессию</div></div>
     <div class="stat"><div class="v" id="prGames">0</div><div class="l" data-i18n="gamesPlayed">игр сыграно</div></div>
@@ -526,12 +532,15 @@ h1{font-size:21px;font-weight:800;margin:12px 0 10px}
 
 <div class="modal" id="caseModal"><div class="modal-c"><div class="t" id="caseTitle">Кейс</div><div class="reelwrap"><div class="reelptr"></div><div class="reel" id="reel"></div></div><div class="s" id="caseSub" style="text-align:center">…</div><button class="btn" id="caseOk" style="display:none" data-i18n="claim">Забрать</button></div></div>
 <div class="modal" id="orderModal"><div class="modal-c"><div class="t" id="ordTitle">Заказ</div><div class="s" id="ordDesc" style="text-align:center"></div><div id="ordOptions"></div><input id="ordComment" placeholder="Комментарий (необязательно)">
+<button class="btn" id="ordWallet">Оплатить с баланса ⭐</button>
 <button class="btn gold" id="ordPay"><span style="display:flex;align-items:center;justify-content:center;gap:8px"><svg class="ic"><use href="#i-star"/></svg>Оплатить звёздами</span></button>
-<button class="btn" id="ordSend"><span style="display:flex;align-items:center;justify-content:center;gap:8px"><svg class="ic"><use href="#i-send"/></svg><span data-i18n="sendReq">Заявка менеджеру</span></span></button>
+<button class="btn ghost" id="ordSend"><span style="display:flex;align-items:center;justify-content:center;gap:8px"><svg class="ic"><use href="#i-send"/></svg><span data-i18n="sendReq">Заявка менеджеру</span></span></button>
 <button class="btn ghost" id="ordCancel" data-i18n="cancel">Отмена</button></div></div>
-<div class="modal" id="topupModal"><div class="modal-c"><div class="t">Оплата звёздами</div>
-<div class="s" style="text-align:center">Реальные звёзды тратятся на товары: выбери товар в каталоге и нажми «Оплатить звёздами» — счёт придёт прямо в Telegram. Игры работают на демо-баллах (фри-кейс и промокоды).</div>
-<button class="btn" id="topupGo">В каталог</button><button class="btn ghost" id="topupCancel">Закрыть</button></div></div>
+<div class="modal" id="topupModal"><div class="modal-c"><div class="t">Пополнить баланс ⭐</div>
+<div class="s" style="text-align:center">1 звезда = 1 Star на балансе. Баланс тратится на товары каталога кнопкой «С баланса». Админ/менеджер может закинуть командой /give.</div>
+<div class="seg" id="walSeg"></div><input id="walCustom" placeholder="Своё количество звёзд" inputmode="numeric">
+<button class="btn gold" id="walPay"><span style="display:flex;align-items:center;justify-content:center;gap:8px"><svg class="ic"><use href="#i-star"/></svg>Пополнить звёздами</span></button>
+<button class="btn ghost" id="topupCancel">Закрыть</button></div></div>
 <div class="modal" id="comboModal"><div class="modal-c"><div class="t" data-i18n="combo">Комбо-пакеты</div><div class="s" style="text-align:center" data-i18n="comboS">Выгодные наборы — заявка менеджеру.</div><div class="seg" id="comboSeg" style="flex-direction:column"></div><button class="btn" id="comboSend" data-i18n="sendReq">Отправить заявку</button><button class="btn ghost" id="comboCancel" data-i18n="cancel">Отмена</button></div></div>
 <div class="modal" id="infoModal"><div class="modal-c"><div class="t" id="infoTitle"></div><div class="s" id="infoBody"></div><button class="btn ghost" id="infoClose" data-i18n="close">Закрыть</button></div></div>
 <div class="modal" id="gateModal"><div class="modal-c"><svg class="icf" style="width:48px;height:48px;color:var(--green);margin-bottom:10px"><use href="#i-bolt"/></svg><div class="t" data-i18n="needReg">Нужна регистрация</div><div class="s" style="text-align:center" data-i18n="needRegS">Открой бота и отправь контакт — это нужно для заказов и игр.</div><button class="btn" id="gateBtn" data-i18n="openBot">Открыть бота</button><button class="btn ghost" id="gateCancel" data-i18n="cancel">Отмена</button></div></div>
@@ -552,11 +561,12 @@ const CHANNEL='https://t.me/sTONks_shopuzb';
 const tgW=window.Telegram&&Telegram.WebApp;
 const tgUser=(tgW&&tgW.initDataUnsafe)?tgW.initDataUnsafe.user:null;
 const UID=tgUser?String(tgUser.id):('x'+Math.random().toString(36).slice(2,10));
-let CFG=null,ME={stars:0,subscribed:false,registered:false,free_in:0},MAN={};
+let CFG=null,ME={stars:0,wallet:0,subscribed:false,registered:false,free_in:0},MAN={};
 let lang=localStorage.getItem('stonks_lang')||'ru';
 let soundOn=localStorage.getItem('stonks_sound')!=='0';
 let busy=false,spinning=false,upBusy=false;
 let curProduct='',curKind='',ordChoice='',comboChoice='';
+let walStars=100;
 let upMult=2,upAngle=0,upHistory=[],caseHistory=[],wheelHistory=[],minesHistory=[],rocketHistory=[];
 let mGame=null,mMines=3,mPayout=0,wheelHL=-1;
 let sessionWon=0,sessionGames=0;
@@ -576,8 +586,8 @@ setTimeout(()=>{beep(520,.1,'sine',.05);setTimeout(()=>beep(780,.14,'sine',.05),
 setTimeout(hideSplash,2150);
 $('splash').addEventListener('click',hideSplash);
 const I18N={
- ru:{search:'Поиск игр и товаров...',railT:'Баннеры и хабы',hero1t:'Донат в игры',hero1s:'PUBG Mobile, Free Fire и другие игры без лишних шагов',heroCta:'В каталог',hero2t:'Кейсы и рулетка',hero2s:'Открывай кейсы как в CS и крути колесо фортуны',hero2cta:'Играть',hero3t:'Ракета и мины',hero3s:'Успей забрать до взрыва — играй осознанно',hero3cta:'Попробовать',f1t:'Звёзды: 5–15 минут',f1s:'донаты в игры: до 24 часов',f2t:'24 часа',f2s:'гарантия',f3t:'3%',f3s:'кэшбэк',f4t:'24/7',f4s:'поддержка',stOnline:'онлайн сейчас',stWins:'выигрышей сегодня',stCases:'кейсов открыто',stMax:'макс выигрыш',catT:'Каталог игр и сервисов',combo:'Комбо-пакеты',cStars:'Звёзды',nothing:'Ничего не найдено',jackT:'Джекпот недели',jackS:'баллов · растёт с каждой игрой в магазине',jackCta:'Крутить колесо',jackCta2:'Запустить ракету',feedT:'Лента дропов',hotT:'Горячее сейчас',hot1:'Платный кейс',hot2:'Колесо фортуны',hot3:'Апгрейдер',hot4:'Мины',hot5:'Ракета',hot5v:'2/3 до x1.2 · каждая 3-я до x2',hotCta:'Открыть кейс',ftPrivacy:'Политика конфиденциальности',ftTerms:'Условия',ftSupport:'Поддержка',ftChannel:'Наш Telegram-канал',points:'БАЛЛОВ',topup:'Оплата звёздами',playT:'Плей',gCases:'Кейсы',gCasesS:'фри раз в 24ч · платный 300',gWheel:'Рулетка',gWheelS:'равные сектора · дроп выше 15 = 1%',gUp:'Апгрейдер',gUpS:'зона = доля множителя · x2 = половина',gMines:'Мины',gMinesS:'выигрышная каждая 3-я · до 4 мин',gRocket:'Ракета',gRocketS:'деп от 100 · успей забрать до взрыва',rStart:'Запуск',rCash:'Забрать',rIdle:'Платформа готова · деп от 100',rFlying:'Летим... жми «Забрать» до взрыва',rCrash:'ВЗРЫВ на',rWon:'Забрал на',rwT:'Лента выигрышей',rwBet:'ставка',play:'Играть',playNote:'Баллы — внутренняя валюта магазина. Играй осознанно.',back:'Назад',freeCase:'ФРИ-кейс',paidCase:'Платный кейс',openFree:'Открыть бесплатно',upgrade:'Апгрейдить',current:'Текущий выигрыш',startGame:'Начать игру',profile:'Профиль',wonTotal:'выиграно за сессию',gamesPlayed:'игр сыграно',sub:'Подписка на канал',freeReady:'Фри-кейс доступен',promo:'Промокод',activate:'Активировать',promoNote:'Один промокод — один аккаунт. Лимит активаций у каждого кода свой.',claim:'Забрать',sendReq:'Заявка менеджеру',cancel:'Отмена',topupT:'Оплата звёздами',topupS:'Реальные звёзды тратятся на товары.',comboS:'Выгодные наборы — заявка менеджеру.',close:'Закрыть',needReg:'Нужна регистрация',needRegS:'Открой бота и отправь контакт — это нужно для заказов и игр.',openBot:'Открыть бота',notifs:'Уведомления',navShop:'Магазин',navPlay:'Плей',navProfile:'Профиль',you:'Вы',justNow:'только что',minAgo:'мин назад',wheelLand:'Выпало',wheelBal:'Баланс'},
- uz:{search:"O'yinlar va mahsulotlar qidiruvi...",railT:'Bannerlar va hablar',hero1t:"O'yinlarga donat",hero1s:"PUBG Mobile, Free Fire va boshqa o'yinlar ortiqcha qadamlarsiz",heroCta:'Katalogga',hero2t:'Keyslar va ruletka',hero2s:"CS kabi keyslar och va omad g'ildiragini aylantir",hero2cta:"O'ynash",hero3t:'Raketa va minalar',hero3s:"Portlashdan oldin ol — ongli o'yna",hero3cta:'Sinab korish',f1t:'Yulduzlar: 5–15 daqiqa',f1s:"o'yin donatlari: 24 soatgacha",f2t:'24 soat',f2s:'kafolat',f3t:'3%',f3s:'keshbek',f4t:'24/7',f4s:"qo'llab-quvvatlash",stOnline:'hozir onlayn',stWins:'bugungi yutuqlar',stCases:'keyslar ochilgan',stMax:'maks yutuq',catT:"O'yinlar va xizmatlar katalogi",combo:'Kombo-paketlar',cStars:'Yulduzlar',nothing:'Hech narsa topilmadi',jackT:'Hafta jekpoti',jackS:"ball · har o'yin bilan o'sadi",jackCta:"G'ildirakni aylantirish",jackCta2:'Raketani uchirish',feedT:'Droplar lentasi',hotT:'Hozir issiq',hot1:'Pullik keys',hot2:"Omad g'ildiragi",hot3:'Apgreyder',hot4:'Minalar',hot5:'Raketa',hot5v:'2/3 x1.2 · har 3-chi x2',hotCta:'Keys ochish',ftPrivacy:'Maxfiylik siyosati',ftTerms:'Shartlar',ftSupport:"Qo'llab-quvvatlash",ftChannel:'Telegram-kanalimiz',points:'BALL',topup:"Yulduz bilan to'lov",playT:"O'ynash",gCases:'Keyslar',gCasesS:'fri 24 soatda bir · pullik 300',gWheel:'Ruletka',gWheelS:'teng sektorlar · 15 dan yuqori = 1%',gUp:'Apgreyder',gUpS:'zona = koeffitsient ulushi · x2 = yarim',gMines:'Minalar',gMinesS:'har 3-chi yutuqli · 4 min gacha',gRocket:'Raketa',gRocketS:'dep 100 dan · portlashdan oldin ol',rStart:'Uchirish',rCash:'Olish',rIdle:'Platforma tayyor · dep 100 dan',rFlying:'Uchmoqdamiz... portlashdan oldin «Olish» bosing',rCrash:'PORTLASH',rWon:'Oldi',rwT:'Yutuqlar lentasi',rwBet:'stavka',play:"O'ynash",playNote:"Ballar — do'konning ichki valyutasi. Ongli o'yna.",back:'Orqaga',freeCase:'FRI-keys',paidCase:'Pullik keys',openFree:'Bepul ochish',upgrade:'Apgreyd qilish',current:'Joriy yutuq',startGame:"O'yinni boshlash",profile:'Profil',wonTotal:'sessiyada yutilgan',gamesPlayed:"o'yinlar soni",sub:'Kanalga obuna',freeReady:'FRI-keys mavjud',promo:'Promokod',activate:'Faollashtirish',promoNote:"Bir promokod — bir akkaunt. Har kodning limiti o'ziga xos.",claim:'Olish',sendReq:'Menejerga ariza',cancel:'Bekor qilish',topupT:"Yulduz bilan to'lov",topupS:"Haqiqiy yulduzlar mahsulotga sarflanadi.",comboS:'Foydali toplanmalar — menejerga ariza.',close:'Yopish',needReg:"Ro'yxatdan o'tish kerak",needRegS:"Botni och va kontakt yubor — bu buyurtma va o'yinlar uchun kerak.",openBot:'Botni ochish',notifs:'Bildirishnomalar',navShop:"Do'kon",navPlay:"O'ynash",navProfile:'Profil',you:'Siz',justNow:'hozirgina',minAgo:'daq oldin',wheelLand:'Tushdi',wheelBal:'Balans'}
+ ru:{search:'Поиск игр и товаров...',railT:'Баннеры и хабы',hero1t:'Донат в игры',hero1s:'PUBG Mobile, Free Fire и другие игры без лишних шагов',heroCta:'В каталог',hero2t:'Кейсы и рулетка',hero2s:'Открывай кейсы как в CS и крути колесо фортуны',hero2cta:'Играть',hero3t:'Ракета и мины',hero3s:'Успей забрать до взрыва — играй осознанно',hero3cta:'Попробовать',f1t:'Звёзды: 5–15 минут',f1s:'донаты в игры: до 24 часов',f2t:'24 часа',f2s:'гарантия',f3t:'3%',f3s:'кэшбэк',f4t:'24/7',f4s:'поддержка',stOnline:'онлайн сейчас',stWins:'выигрышей сегодня',stCases:'кейсов открыто',stMax:'макс выигрыш',catT:'Каталог игр и сервисов',combo:'Комбо-пакеты',cStars:'Звёзды',nothing:'Ничего не найдено',jackT:'Джекпот недели',jackS:'баллов · растёт с каждой игрой в магазине',jackCta:'Крутить колесо',jackCta2:'Запустить ракету',feedT:'Лента дропов',hotT:'Горячее сейчас',hot1:'Платный кейс',hot2:'Колесо фортуны',hot3:'Апгрейдер',hot4:'Мины',hot5:'Ракета',hot5v:'2/3 до x1.2 · каждая 3-я до x2',hotCta:'Открыть кейс',ftPrivacy:'Политика конфиденциальности',ftTerms:'Условия',ftSupport:'Поддержка',ftChannel:'Наш Telegram-канал',points:'ДЕМО-БАЛЛОВ',topup:'Пополнить',playT:'Плей',gCases:'Кейсы',gCasesS:'фри раз в 24ч · платный 300',gWheel:'Рулетка',gWheelS:'равные сектора · дроп выше 15 = 1%',gUp:'Апгрейдер',gUpS:'зона = доля множителя · x2 = половина',gMines:'Мины',gMinesS:'выигрышная каждая 3-я · до 4 мин',gRocket:'Ракета',gRocketS:'деп от 100 · успей забрать до взрыва',rStart:'Запуск',rCash:'Забрать',rIdle:'Платформа готова · деп от 100',rFlying:'Летим... жми «Забрать» до взрыва',rCrash:'ВЗРЫВ на',rWon:'Забрал на',rwT:'Лента выигрышей',rwBet:'ставка',play:'Играть',playNote:'Баллы — внутренняя валюта магазина. Играй осознанно.',back:'Назад',freeCase:'ФРИ-кейс',paidCase:'Платный кейс',openFree:'Открыть бесплатно',upgrade:'Апгрейдить',current:'Текущий выигрыш',startGame:'Начать игру',profile:'Профиль',wonTotal:'выиграно за сессию',gamesPlayed:'игр сыграно',sub:'Подписка на канал',freeReady:'Фри-кейс доступен',promo:'Промокод',activate:'Активировать',promoNote:'Один промокод — один аккаунт. Лимит активаций у каждого кода свой.',claim:'Забрать',sendReq:'Заявка менеджеру',cancel:'Отмена',comboS:'Выгодные наборы — заявка менеджеру.',close:'Закрыть',needReg:'Нужна регистрация',needRegS:'Открой бота и отправь контакт — это нужно для заказов и игр.',openBot:'Открыть бота',notifs:'Уведомления',navShop:'Магазин',navPlay:'Плей',navProfile:'Профиль',you:'Вы',justNow:'только что',minAgo:'мин назад',wheelLand:'Выпало',wheelBal:'Баланс'},
+ uz:{search:"O'yinlar va mahsulotlar qidiruvi...",railT:'Bannerlar va hablar',hero1t:"O'yinlarga donat",hero1s:"PUBG Mobile, Free Fire va boshqa o'yinlar ortiqcha qadamlarsiz",heroCta:'Katalogga',hero2t:'Keyslar va ruletka',hero2s:"CS kabi keyslar och va omad g'ildiragini aylantir",hero2cta:"O'ynash",hero3t:'Raketa va minalar',hero3s:"Portlashdan oldin ol — ongli o'yna",hero3cta:'Sinab korish',f1t:'Yulduzlar: 5–15 daqiqa',f1s:"o'yin donatlari: 24 soatgacha",f2t:'24 soat',f2s:'kafolat',f3t:'3%',f3s:'keshbek',f4t:'24/7',f4s:"qo'llab-quvvatlash",stOnline:'hozir onlayn',stWins:'bugungi yutuqlar',stCases:'keyslar ochilgan',stMax:'maks yutuq',catT:"O'yinlar va xizmatlar katalogi",combo:'Kombo-paketlar',cStars:'Yulduzlar',nothing:'Hech narsa topilmadi',jackT:'Hafta jekpoti',jackS:"ball · har o'yin bilan o'sadi",jackCta:"G'ildirakni aylantirish",jackCta2:'Raketani uchirish',feedT:'Droplar lentasi',hotT:'Hozir issiq',hot1:'Pullik keys',hot2:"Omad g'ildiragi",hot3:'Apgreyder',hot4:'Minalar',hot5:'Raketa',hot5v:'2/3 x1.2 · har 3-chi x2',hotCta:'Keys ochish',ftPrivacy:'Maxfiylik siyosati',ftTerms:'Shartlar',ftSupport:"Qo'llab-quvvatlash",ftChannel:'Telegram-kanalimiz',points:'DEMO-BALL',topup:"To'ldirish",playT:"O'ynash",gCases:'Keyslar',gCasesS:'fri 24 soatda bir · pullik 300',gWheel:'Ruletka',gWheelS:'teng sektorlar · 15 dan yuqori = 1%',gUp:'Apgreyder',gUpS:'zona = koeffitsient ulushi · x2 = yarim',gMines:'Minalar',gMinesS:'har 3-chi yutuqli · 4 min gacha',gRocket:'Raketa',gRocketS:'dep 100 dan · portlashdan oldin ol',rStart:'Uchirish',rCash:'Olish',rIdle:'Platforma tayyor · dep 100 dan',rFlying:'Uchmoqdamiz... portlashdan oldin «Olish» bosing',rCrash:'PORTLASH',rWon:'Oldi',rwT:'Yutuqlar lentasi',rwBet:'stavka',play:"O'ynash",playNote:"Ballar — do'konning ichki valyutasi. Ongli o'yna.",back:'Orqaga',freeCase:'FRI-keys',paidCase:'Pullik keys',openFree:'Bepul ochish',upgrade:'Apgreyd qilish',current:'Joriy yutuq',startGame:"O'yinni boshlash",profile:'Profil',wonTotal:'sessiyada yutilgan',gamesPlayed:"o'yinlar soni",sub:'Kanalga obuna',freeReady:'FRI-keys mavjud',promo:'Promokod',activate:'Faollashtirish',promoNote:"Bir promokod — bir akkaunt. Har kodning limiti o'ziga xos.",claim:'Olish',sendReq:'Menejerga ariza',cancel:'Bekor qilish',comboS:'Foydali toplanmalar — menejerga ariza.',close:'Yopish',needReg:"Ro'yxatdan o'tish kerak",needRegS:"Botni och va kontakt yubor — bu buyurtma va o'yinlar uchun kerak.",openBot:'Botni ochish',notifs:'Bildirishnomalar',navShop:"Do'kon",navPlay:"O'ynash",navProfile:'Profil',you:'Siz',justNow:'hozirgina',minAgo:'daq oldin',wheelLand:'Tushdi',wheelBal:'Balans'}
 };
 function applyLang(){const d=I18N[lang];
   document.querySelectorAll('[data-i18n]').forEach(el=>{const k=el.dataset.i18n;if(d[k])el.textContent=d[k]});
@@ -618,7 +628,7 @@ const RAIL=[
  {id:'free24',title:'FREE24',badge:'24H',price:'Free 24h',go:'cases',icon:'i-gift',c:'#e8a33d'}
 ];
 const B_FALLBACK={playhub:'play.png',free24:'free.png',raketa:'raketa.png'};
-function burl(id){return '/static/banners/'+(MAN[id]||B_FALLBACK[id]||id+'.png')+'?v=18'}
+function burl(id){return '/static/banners/'+(MAN[id]||B_FALLBACK[id]||id+'.png')+'?v=20'}
 function buildRail(){const rail=$('bannerRail');
  rail.innerHTML=RAIL.map(b=>'<div class="brc" data-id="'+b.id+'" data-go="'+b.go+'">'
   +'<div class="bfb" style="background:#1a1a1a"><svg style="color:'+b.c+'"><use href="#'+b.icon+'"/></svg></div>'
@@ -631,7 +641,7 @@ function buildRail(){const rail=$('bannerRail');
    if(g==='hub')showHub();else showGame(g);}));
  paintBannerSrcs();}
 function paintBannerSrcs(){document.querySelectorAll('img[data-b]').forEach(im=>{im.src=burl(im.dataset.b)})}
-fetch('/static/banners/manifest.json?v=18').then(r=>r.ok?r.json():{}).then(j=>{MAN=j||{};paintBannerSrcs()}).catch(()=>{});
+fetch('/static/banners/manifest.json?v=20').then(r=>r.ok?r.json():{}).then(j=>{MAN=j||{};paintBannerSrcs()}).catch(()=>{});
 const GAMES={cases:{icon:'a-case',label:{ru:'Кейс',uz:'Keys'}},wheel:{icon:'a-wheel',label:{ru:'Рулетка',uz:'Ruletka'}},upgrade:{icon:'a-up',label:{ru:'Апгрейдер',uz:'Apgreyder'}},mines:{icon:'a-mine',label:{ru:'Мины',uz:'Minalar'}},rocket:{icon:'a-rocket',label:{ru:'Ракета',uz:'Raketa'}}};
 const NAMES=['K1RITO','aziz_uz','Mira','tokyo','Sardor','neo','Luna','bekzod','Vortex','aylin','Ravshan','ghost','Dilnoza','samurai'];
 const AMTS={cases:[15,25,50,100,200,300,1000],wheel:[15,15,15,200,1000],upgrade:[75,150,200,500,1000,3000],mines:[121,146,183,244,366,610],rocket:[140,220,360,610,1200,2400]};
@@ -656,7 +666,7 @@ setInterval(()=>{if(document.hidden)return;const g=rnd(Object.keys(GAMES));pushF
 setInterval(()=>{online=Math.max(120,Math.min(220,online+Math.floor(Math.random()*7)-3));paintStats(false)},6000);
 function tween(el,to){const from=parseInt(el.textContent.replace(/\D/g,''))||0;if(from===to){el.textContent=to;return}
   const t0=performance.now();function s(t){const k=Math.min(1,(t-t0)/500);el.textContent=Math.round(from+(to-from)*(1-Math.pow(1-k,3))).toLocaleString('ru-RU');if(k<1)requestAnimationFrame(s)}requestAnimationFrame(s)}
-function paintBal(){tween($('pillVal'),ME.stars);$('balPr').textContent=ME.stars}
+function paintBal(){tween($('pillVal'),ME.wallet||0);$('balPr').textContent=ME.stars;$('demoBar').textContent=ME.stars;$('walPr').textContent=(ME.wallet||0)+' Stars'}
 function fmtCd(s){const h=Math.floor(s/3600),m=Math.floor(s%3600/60);return h+'ч '+String(m).padStart(2,'0')+'м'}
 function refreshMe(){fetch('/api/shop/me?id='+encodeURIComponent(UID)).then(r=>r.json()).then(d=>{ME=d;paintBal();
   $('subStatus').textContent=ME.subscribed?(lang==='ru'?'есть':'bor'):(lang==='ru'?'нет':'yoq');$('subStatus').className='st '+(ME.subscribed?'ok':'no');
@@ -696,7 +706,7 @@ $('btnFree').addEventListener('click',()=>{if(busy||needReg())return;busy=true;
     playReel(I18N[lang].freeCase,CFG.case_free,d.prize,d.stars,()=>{refreshMe();pushHist('caseHist',caseHistory,d.prize>0,d.prize>0?d.prize:0)},'cases')}).catch(()=>{busy=false;toast('Server unavailable')})});
 $('btnPaid').addEventListener('click',()=>{if(busy||needReg())return;busy=true;
   fetch('/api/shop/case_paid',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({id:UID})}).then(r=>r.json()).then(d=>{busy=false;
-    if(!d.ok)return toast(lang==='ru'?'Не хватает баллов — пополни':'Ball yetmaydi — toldir');
+    if(!d.ok)return toast(lang==='ru'?'Не хватает баллов':'Ball yetmaydi');
     playReel(I18N[lang].paidCase,CFG.case_paid,d.prize,d.stars,()=>{refreshMe();pushHist('caseHist',caseHistory,d.prize>0,d.prize>0?d.prize:CFG.case_paid_cost)},'cases')}).catch(()=>{busy=false;toast('Server unavailable')})});
 function drawStar(ctx,x,y,r,col){ctx.save();ctx.translate(x,y);ctx.beginPath();for(let i=0;i<10;i++){const rr=i%2?r*.45:r;const a=-Math.PI/2+i*Math.PI/5;ctx.lineTo(Math.cos(a)*rr,Math.sin(a)*rr)}ctx.closePath();ctx.fillStyle=col;ctx.fill();ctx.restore()}
 function drawWheel(hl,glow){const cv=$('wheel'),ctx=cv.getContext('2d'),C=280;const segs=CFG.wheel;const n=segs.length;const seg=2*Math.PI/n;
@@ -986,13 +996,21 @@ function buildOptions(kind){const box=$('ordOptions');box.innerHTML='';ordChoice
   if(kind==='stars'||kind==='gram'){const inp=document.createElement('input');inp.placeholder='Или своё число';inp.inputMode='decimal';inp.addEventListener('input',()=>{ordChoice=inp.value.trim();seg.querySelectorAll('button').forEach(x=>x.classList.remove('on'))});box.appendChild(inp)}}
 document.querySelectorAll('[data-order]').forEach(b=>b.addEventListener('click',()=>{curProduct=b.dataset.product;curKind=b.dataset.kind;
   $('ordTitle').textContent=(lang==='ru'?'Заказ: ':'Buyurtma: ')+curProduct;
-  $('ordDesc').textContent=lang==='ru'?'Выбери пакет — оплати звёздами или отправь заявку менеджеру.':'Paketni tanla — yulduz bilan to\'la yoki menejerga ariza yubor.';
+  $('ordDesc').textContent=lang==='ru'?'Выбери пакет — оплати с баланса, звёздами или отправь заявку менеджеру.':'Paketni tanla — balansdan, yulduz bilan yoki menejerga ariza.';
   buildOptions(curKind);$('ordComment').value='';$('orderModal').classList.add('show');sClick()}));
 $('ordCancel').addEventListener('click',()=>$('orderModal').classList.remove('show'));
 $('ordSend').addEventListener('click',()=>{fetch('/api/shop/order',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({id:UID,product:curProduct,options:ordChoice||'не выбрано',comment:$('ordComment').value.trim()})})
   .then(r=>{if(!r.ok)return r.json().then(d=>{throw d});return r.json()})
   .then(()=>{$('orderModal').classList.remove('show');toast(lang==='ru'?'Заявка отправлена менеджеру':'Ariza menejerga yuborildi');sWin()})
   .catch(d=>{$('orderModal').classList.remove('show');if(d&&d.detail==='not registered'){$('gateModal').classList.add('show')}else toast(d&&d.detail==='manager not connected'?(lang==='ru'?'Менеджер не подключён':'Menejer ulanmagan'):'Error')})});
+$('ordWallet').addEventListener('click',()=>{
+  fetch('/api/shop/order_wallet',{method:'POST',headers:{'Content-Type':'application/json'},
+    body:JSON.stringify({id:UID,product:curProduct,options:ordChoice||'',comment:''})})
+  .then(r=>r.json().then(d=>({ok:r.ok,d}))).then(({ok,d})=>{
+    if(ok){$('orderModal').classList.remove('show');toast('Оплачено с баланса! Менеджер выдаст товар');sWin();refreshMe();return}
+    if(d.reason==='insufficient')return toast('Не хватает на балансе: нужно '+d.price+' ⭐');
+    toast(d.detail==='product not payable'?'Этот товар — через менеджера или счёт':'Ошибка');
+  }).catch(()=>toast('Server unavailable'))});
 $('ordPay').addEventListener('click',()=>{
   fetch('/api/shop/invoice',{method:'POST',headers:{'Content-Type':'application/json'},
     body:JSON.stringify({id:UID,product:curProduct,options:ordChoice||'',comment:$('ordComment').value.trim()})})
@@ -1003,9 +1021,19 @@ $('ordPay').addEventListener('click',()=>{
     if(tgW&&tgW.openInvoice){tgW.openInvoice(url,st=>{if(st==='paid'){toast('Оплачено! Менеджер выдаст товар');sWin();refreshMe()}else if(st==='cancelled')toast('Оплата отменена');else if(st==='failed')toast('Оплата не прошла');});}
     else location.href=url;
   }).catch(()=>toast('Server unavailable'))});
-document.querySelectorAll('[data-topup]').forEach(b=>b.addEventListener('click',()=>{$('topupModal').classList.add('show');sClick()}));
+function buildWal(){const seg=$('walSeg');seg.innerHTML='';[50,100,500,1000].forEach(v=>{const b=document.createElement('button');b.textContent=v+' ⭐';
+  b.addEventListener('click',()=>{walStars=v;$('walCustom').value='';seg.querySelectorAll('button').forEach(x=>x.classList.toggle('on',x===b));sClick()});seg.appendChild(b)});
+  seg.children[1].classList.add('on')}
+function segOff(){$('walSeg').querySelectorAll('button').forEach(x=>x.classList.remove('on'))}
+$('walCustom').addEventListener('input',e=>{walStars=parseInt(e.target.value)||0;segOff()});
+document.querySelectorAll('[data-topup]').forEach(b=>b.addEventListener('click',()=>{buildWal();$('topupModal').classList.add('show');sClick()}));
 $('topupCancel').addEventListener('click',()=>$('topupModal').classList.remove('show'));
-$('topupGo').addEventListener('click',()=>{$('topupModal').classList.remove('show');show('shop');$('cat').scrollIntoView({behavior:'smooth'})});
+$('walPay').addEventListener('click',()=>{if(!walStars||walStars<10)return toast('Минимум 10 звёзд');
+  fetch('/api/shop/wallet_invoice',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({id:UID,stars:walStars})})
+  .then(r=>r.json().then(d=>({ok:r.ok,d}))).then(({ok,d})=>{if(!ok)return toast('Ошибка счёта');
+    $('topupModal').classList.remove('show');
+    if(tgW&&tgW.openInvoice){tgW.openInvoice(d.url,st=>{if(st==='paid'){toast('Баланс пополнен!');sWin();refreshMe()}else toast('Оплата отменена')})}
+    else location.href=d.url;}).catch(()=>toast('Server unavailable'))});
 const COMBOS=['Premium 3 мес + 500 звёзд','PUBG 660 UC + ML 100 diamonds','Premium 12 мес + 2000 звёзд + 3% кэшбэк'];
 function buildCombo(){const seg=$('comboSeg');seg.innerHTML='';comboChoice=COMBOS[0];
   COMBOS.forEach(v=>{const b=document.createElement('button');b.textContent=v;b.style.width='100%';
@@ -1024,7 +1052,7 @@ document.querySelectorAll('[data-info]').forEach(b=>b.addEventListener('click',(
 $('infoClose').addEventListener('click',()=>$('infoModal').classList.remove('show'));
 const NOTIFS=[{t:'Добро пожаловать в sTONks',s:'Кейсы, рулетка, апгрейдер, мины и РАКЕТА уже в разделе Плей.',d:'сегодня'},
  {t:'Промокод WELCOME',s:'Активируй в профиле и получи стартовые баллы. Лимит активаций ограничен.',d:'сегодня'},
- {t:'Оплата звёздами',s:'Товары оплачиваются реальными звёздами прямо в Telegram — кнопка «Оплатить звёздами» в заказе.',d:'вчера'}];
+ {t:'Баланс в звёздах',s:'Пополняй баланс звёздами 1:1 и оплачивай товары кнопкой «С баланса».',d:'вчера'}];
 function buildNotifs(){$('notifList').innerHTML=NOTIFS.map(n=>'<div class="nitem"><div class="nt">'+n.t+'</div><div class="ns">'+n.s+'</div><div class="nd">'+n.d+'</div></div>').join('')}
 $('bellBtn').addEventListener('click',()=>{buildNotifs();$('notifDrawer').classList.add('show');$('bellDot').style.display='none';sClick()});
 $('notifClose').addEventListener('click',()=>$('notifDrawer').classList.remove('show'));
