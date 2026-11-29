@@ -1,4 +1,4 @@
-"""bot.py — sTONks Shop: welcome-баннер (png/jpg/webp), менеджер-стафф, промокоды"""
+"""bot.py — sTONks: команды ДО текста, приём Stars-оплат, pre-checkout, уведомление менеджеру"""
 import asyncio, logging, re
 from pathlib import Path
 import aiohttp
@@ -71,17 +71,15 @@ async def welcome(m: types.Message):
     if wf:
         try:
             await m.answer_photo(FSInputFile(wf),
-                caption='🟢 sTONks — кейсы, рулетка, апгрейдер и мины. Жми «Открыть магазин».',
+                caption='🟢 sTONks — товары за звёзды, игры на демо-баллах. Жми «Открыть магазин».',
                 reply_markup=kb())
             return
         except Exception as e:
             log.warning('welcome photo failed: %s', e)
     await m.answer(
         f"🟢 {hbold(m.from_user.first_name or 'друг')}, ты в sTONks Shop!\n\n"
-        "⭐ Stars · Premium · Карточка Грамм · Подарки\n"
-        "🧰 Кейсы и колесо фортуны — в мини-аппе\n"
-        "🎟 Промокоды и пополнение баланса — внутри\n"
-        "📦 Заказы улетают менеджеру автоматически\n\n👇 Открывай:",
+        "⭐ Товары оплачиваются реальными звёздами прямо в Telegram\n"
+        "🎮 Игры — на демо-баллах (фри-кейс, промокоды)\n\n👇 Открывай:",
         parse_mode="HTML", reply_markup=kb())
 
 @dp.message(CommandStart())
@@ -89,11 +87,11 @@ async def start(m: types.Message):
     uid = str(m.from_user.id)
     if (m.from_user.username or "").lower() == MANAGER_USERNAME:
         await api_post("/api/shop/setmanager", {"id": uid}, admin=True)
-        await m.answer("✅ Ты подключён как менеджер заказов: заказы приходят сюда, и тебе доступны команды стаффа (/help).")
+        await m.answer("✅ Ты менеджер заказов: сюда приходят заказы и оплаты, команды стаффа в /help.")
     me = await api_get(f"/api/shop/me?id={uid}")
     if not (me and me.get("registered")):
         flow[uid] = {'step': 'reg'}
-        await m.answer("🟢 Остался шаг: регистрация.\n\n📱 Отправь контакт КНОПКОЙ ниже или напиши номер текстом (+998XXXXXXXXX):",
+        await m.answer("🟢 Регистрация.\n\n📱 Отправь контакт КНОПКОЙ или напиши номер текстом (+998XXXXXXXXX):",
                        reply_markup=CONTACT_KB)
     else:
         await welcome(m)
@@ -101,28 +99,26 @@ async def start(m: types.Message):
 @dp.message(Command("help"))
 async def help(m: types.Message):
     role, _ = await staff_id(m)
-    txt = ("🟢 sTONks Shop\n\n/start — регистрация\n/id — свой ID\n/subcheck — подписка\n\n")
+    txt = ("🟢 sTONks — команды\n\n👤 /start /id /subcheck /help\n")
     if role:
-        txt += ("🛠 Стафф (админ + менеджер):\n"
-                "/addstars [id] N — начислить баллы\n"
-                "/prob list | /prob case_free 0 1 1 98\n"
-                "/prob case_paid 1 0 0 0 49 50 | /prob wheel 0 1 0 0 99\n"
-                "/promo add CODE 500 10 — создать промокод\n"
-                "/promo list — список промокодов\n")
+        txt += ("\n🛠 Стафф:\n/addstars [id] N\n/prob list | /prob case_free 1 1 1 97\n"
+                "/prob case_paid 1 1 1 1 46 50 | /prob wheel 1 1 1 1 96\n"
+                "/promo add CODE 500 100 | /promo list\n"
+                "/reset <id> | /resetall yes\n")
     if m.from_user.id == ADMIN_ID:
-        txt += "\n👑 Админ:\n/setmanager <id>\n/moveid old new\nПересланное сообщение → ID отправителя"
+        txt += "\n👑 /setmanager <id> | /moveid old new\nПерешли сообщение → ID отправителя\n"
     await m.answer(txt)
 
 @dp.message(Command("id"))
 async def my_id(m: types.Message):
-    await m.answer(f"🆔 Твой ID: <code>{m.from_user.id}</code>\nЮзернейм: @{m.from_user.username or 'нет'}", parse_mode="HTML")
+    await m.answer(f"🆔 Твой ID: <code>{m.from_user.id}</code>\n@{m.from_user.username or 'нет'}", parse_mode="HTML")
 
 @dp.message(Command("subcheck"))
 async def subcheck(m: types.Message):
     d = await api_get(f"/api/shop/me?id={m.from_user.id}")
     if not d: return await m.answer("⚠️ Сервер недоступен")
     diag = d.get("sub_diag", {})
-    await m.answer(f"🔍 Подписка: {'✅' if d.get('subscribed') else '❌'} · статус <code>{diag.get('status','?')}</code>\nРегистрация: {'✅' if d.get('registered') else '❌'}", parse_mode="HTML")
+    await m.answer(f"🔍 Подписка: {'✅' if d.get('subscribed') else '❌'} · <code>{diag.get('status','?')}</code>\nРегистрация: {'✅' if d.get('registered') else '❌'}", parse_mode="HTML")
 
 @dp.message(Command("addstars"))
 async def addstars(m: types.Message):
@@ -134,14 +130,15 @@ async def addstars(m: types.Message):
     elif len(parts) == 2: amount = int(parts[1])
     st, d = await api_post("/api/shop/addstars", {"id": uid, "amount": amount}, staff_id=sid, admin=(role == 'admin'))
     if st == 0: return await m.answer("⚠️ Сервер недоступен")
-    await m.answer(f"✅ Баланс {uid}: {d.get('stars')}")
+    if st != 200: return await m.answer(f"⚠️ {d}")
+    await m.answer(f"✅ Демо-баллы {uid}: {d.get('stars')}")
 
 @dp.message(Command("prob"))
 async def prob(m: types.Message):
     role, sid = await staff_id(m)
     if not role: return await m.answer("⛔ Только стафф")
     parts = (m.text or "").split()
-    if len(parts) < 2: return await m.answer("Формат: /prob list | /prob case_paid 1 0 0 0 49 50")
+    if len(parts) < 2: return await m.answer("Формат: /prob list | /prob case_paid 1 1 1 1 46 50")
     if parts[1] == "list":
         d = await api_get("/api/shop/prob")
         if not d: return await m.answer("⚠️ Сервер недоступен")
@@ -158,7 +155,7 @@ async def prob(m: types.Message):
     except ValueError: return await m.answer("Числами")
     st, d = await api_post("/api/shop/setprob", {"key": key, "chances": vals}, staff_id=sid, admin=(role == 'admin'))
     if st == 200:
-        await m.answer(f"✅ {key} (нормализовано до 100%):\n" + "\n".join(f"{it['prize']} → {it['chance']}%" for it in d["table"]))
+        await m.answer(f"✅ {key}:\n" + "\n".join(f"{it['prize']} → {it['chance']}%" for it in d["table"]))
     elif st == 0: await m.answer("⚠️ Сервер недоступен")
     else: await m.answer(f"⚠️ {d}")
 
@@ -175,7 +172,28 @@ async def promo(m: types.Message):
     if len(parts) == 5 and parts[1] == "add":
         st, d = await api_post("/api/shop/promo_create", {"code": parts[2], "reward": int(parts[3]), "max_uses": int(parts[4])}, staff_id=sid, admin=(role == 'admin'))
         return await m.answer(f"✅ Промокод {d.get('code')} создан" if st == 200 else f"⚠️ {d}")
-    await m.answer("Формат: /promo add CODE 500 10 | /promo list")
+    await m.answer("Формат: /promo add CODE 500 100 | /promo list")
+
+@dp.message(Command("resetall"))
+async def resetall(m: types.Message):
+    role, sid = await staff_id(m)
+    if not role: return await m.answer("⛔ Только стафф")
+    parts = (m.text or "").split()
+    if len(parts) < 2 or parts[1] != 'yes':
+        return await m.answer("⚠️ Сбросить ВСЕ балансы до 0?\nПодтверди: /resetall yes")
+    st, d = await api_post("/api/shop/resetall", {"confirm": True}, staff_id=sid, admin=(role == 'admin'))
+    if st == 200: await m.answer(f"✅ Сброшено у {d.get('reset')} пользователей")
+    elif st == 0: await m.answer("⚠️ Сервер недоступен")
+    else: await m.answer(f"⚠️ {d}")
+
+@dp.message(Command("reset"))
+async def resetone(m: types.Message):
+    role, sid = await staff_id(m)
+    if not role: return await m.answer("⛔ Только стафф")
+    parts = (m.text or "").split()
+    if len(parts) != 2: return await m.answer("Формат: /reset <id>")
+    st, d = await api_post("/api/shop/resetone", {"id": parts[1]}, staff_id=sid, admin=(role == 'admin'))
+    await m.answer("✅ Баланс сброшен" if st == 200 else f"⚠️ {d}")
 
 @dp.message(Command("setmanager"))
 async def setmanager(m: types.Message):
@@ -193,15 +211,36 @@ async def moveid(m: types.Message):
     st, d = await api_post("/api/shop/moveid", {"old": parts[1], "new": parts[2]}, admin=True)
     await m.answer("✅ Перенесено" if st == 200 else f"⚠️ {d}")
 
+@dp.pre_checkout_query()
+async def pre_checkout(q: types.PreCheckoutQuery):
+    await q.answer(ok=True)
+
+@dp.message(F.successful_payment)
+async def on_paid(m: types.Message):
+    sp = m.successful_payment
+    oid = sp.invoice_payload
+    st, d = await api_post("/api/shop/markpaid", {"oid": oid}, admin=True)
+    await m.answer(f"✅ Оплата получена: {sp.total_amount} ⭐\nЗаказ <code>{oid}</code> помечен оплаченным. Менеджер выдаст товар.", parse_mode="HTML")
+    if st == 200:
+        o = d.get("order", {})
+        mgr = await api_get('/api/shop/manager')
+        if mgr and mgr.get('id'):
+            try:
+                await bot.send_message(int(mgr['id']),
+                    f"💰 <b>ОПЛАЧЕН заказ</b> <code>{oid}</code>\n🛒 {o.get('product')} · {o.get('options')}\n"
+                    f"⭐ {o.get('amount')} звёзд\n👤 id <code>{o.get('uid')}</code>\nВыдай товар.", parse_mode="HTML")
+            except Exception as e:
+                log.warning('manager notify failed: %s', e)
+
 @dp.message(F.contact)
 async def on_contact(m: types.Message):
     uid = str(m.from_user.id)
     st, d = await api_post("/api/shop/register", {"id": uid, "phone": m.contact.phone_number,
         "name": m.from_user.first_name or "user", "username": m.from_user.username or ""})
-    if st == 0: return await m.answer("⚠️ Сервер недоступен, попробуй через минуту")
+    if st == 0: return await m.answer("⚠️ Сервер недоступен")
     if st != 200: return await m.answer(f"⚠️ Ошибка: {d}")
     flow.pop(uid, None)
-    await m.answer("✅ Регистрация пройдена. Открывай магазин.", reply_markup=ReplyKeyboardRemove())
+    await m.answer("✅ Регистрация пройдена.", reply_markup=ReplyKeyboardRemove())
     await welcome(m)
 
 @dp.message(F.forward_from)
@@ -222,28 +261,9 @@ async def text_reg(m: types.Message):
     if st == 0: return await m.answer("⚠️ Сервер недоступен")
     if st != 200: return await m.answer(f"⚠️ Ошибка: {d}")
     flow.pop(uid, None)
-    await m.answer("✅ Регистрация пройдена. Открывай магазин.")
+    await m.answer("✅ Регистрация пройдена.")
     await welcome(m)
-@dp.message(Command("resetall"))
-async def resetall(m: types.Message):
-    role, sid = await staff_id(m)
-    if not role: return await m.answer("⛔ Только стафф")
-    parts = (m.text or "").split()
-    if len(parts) < 2 or parts[1] != 'yes':
-        return await m.answer("⚠️ Сбросить балансы ВСЕХ пользователей до 0?\nПодтверди командой: /resetall yes")
-    st, d = await api_post("/api/shop/resetall", {"confirm": True}, staff_id=sid, admin=(role == 'admin'))
-    if st == 200: await m.answer(f"✅ Балансы сброшены у {d.get('reset')} пользователей")
-    elif st == 0: await m.answer("⚠️ Сервер недоступен")
-    else: await m.answer(f"⚠️ {d}")
 
-@dp.message(Command("reset"))
-async def resetone(m: types.Message):
-    role, sid = await staff_id(m)
-    if not role: return await m.answer("⛔ Только стафф")
-    parts = (m.text or "").split()
-    if len(parts) != 2: return await m.answer("Формат: /reset <id>")
-    st, d = await api_post("/api/shop/resetone", {"id": parts[1]}, staff_id=sid, admin=(role == 'admin'))
-    await m.answer("✅ Баланс сброшен" if st == 200 else f"⚠️ {d}")
 async def main():
     await bot.delete_webhook(drop_pending_updates=True)
     try:
@@ -251,7 +271,8 @@ async def main():
         log.info('menu button set')
     except Exception as e:
         log.warning('menu button failed: %s', e)
-    await dp.start_polling(bot, skip_updates=True, handle_signals=False)
+    await dp.start_polling(bot, skip_updates=True, handle_signals=False,
+                           allowed_updates=["message", "callback_query", "pre_checkout_query"])
 
 if __name__ == '__main__':
     asyncio.run(main())

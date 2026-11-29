@@ -1,4 +1,4 @@
-"""server.py — sTONks Shop: магазин, игры + Ракета (кап 1.5/2, каждая 2-я = краш), промо, заказы"""
+"""server.py — sTONks: оплата товаров реальными Stars (XTR), игры на демо-баллах, фиксы мин/ракеты"""
 import os, re, time, math, random, uuid
 from pathlib import Path
 import aiohttp
@@ -14,10 +14,7 @@ CHANNEL = os.getenv("CHANNEL", "@sTONks_shopuzb")
 CHANNEL_ID = os.getenv("CHANNEL_ID", "")
 ADMIN_ID = os.getenv("ADMIN_ID", "8062748340")
 FREE_CD = 24 * 3600
-POINTS_PER_STAR = 100
 HOUSE = 0.97
-WIN_ONE_IN = 6
-UP_BASE_PER = 100.0 / 18.0
 ROCKET_RATE = 0.16
 ROCKET_MIN_BET = 100
 INDEX = Path("frontend/index.html")
@@ -36,24 +33,28 @@ CONF = {
     "upgrader_mults": [1.5, 2, 5, 10],
 }
 
+STAR_PRICES = {
+    "Telegram Premium": {"3 месяца": 1200, "6 месяцев": 2000, "12 месяцев": 3200},
+    "PUBG Mobile": {"60 UC": 100, "325 UC": 500, "660 UC": 950, "1800 UC": 2400},
+    "Mobile Legends": {"100": 100, "300": 280, "500": 450, "1000": 850},
+    "Комбо-пакет": {"default": 1500},
+}
+
 def up_chance(mult):
-    return max(1, round(UP_BASE_PER * 2.0 / mult))
+    return max(1, round((100.0 / 18.0) * 2.0 / mult))
 
 def rocket_growth(t):
     return math.exp(ROCKET_RATE * max(0.0, t))
 
 def rocket_crash_point(play_n):
-    if play_n % 2 == 0: return 1.0
     u = random.random()
-    if u < 0.02: return 1.0
-    if u < 0.92:
-        v = random.random()
-        return round(1.0 + 0.5 * v * v, 2)
-    return round(1.5 + 0.5 * random.random(), 2)
+    if play_n % 3 == 0:
+        return round(1.2 + 0.8 * u, 2)
+    return round(max(1.01, 1.0 + 0.2 * u * u), 2)
 
 app = FastAPI(title="sTONks Shop")
 app.add_middleware(CORSMiddleware, allow_origins=["*"], allow_methods=["*"], allow_headers=["*"])
-MEM = {"users": {}, "meta": {}, "promos": {}, "redemptions": set(), "mines": {}, "rocket": {},
+MEM = {"users": {}, "meta": {}, "promos": {}, "redemptions": set(), "mines": {}, "rocket": {}, "orders": {},
        "conf": {k: ([dict(x) for x in v] if isinstance(v, list) and v and isinstance(v[0], dict) else v) for k, v in CONF.items()}}
 
 def conn():
@@ -72,7 +73,8 @@ def init_db():
             id TEXT PRIMARY KEY, name TEXT, phone TEXT, username TEXT,
             registered BOOLEAN DEFAULT FALSE,
             stars BIGINT DEFAULT 0, free_ready_at BIGINT DEFAULT 0, updated BIGINT)""")
-        for col in ("name TEXT", "phone TEXT", "username TEXT", "registered BOOLEAN DEFAULT FALSE", "rocket_n BIGINT DEFAULT 0"):
+        for col in ("name TEXT", "phone TEXT", "username TEXT", "registered BOOLEAN DEFAULT FALSE",
+                    "rocket_n BIGINT DEFAULT 0", "mines_n BIGINT DEFAULT 0"):
             cur.execute(f"ALTER TABLE shop_users ADD COLUMN IF NOT EXISTS {col}")
         cur.execute("CREATE TABLE IF NOT EXISTS shop_meta(key TEXT PRIMARY KEY, value TEXT)")
         cur.execute("CREATE TABLE IF NOT EXISTS shop_promos(code TEXT PRIMARY KEY, reward BIGINT, max_uses INT, uses INT DEFAULT 0)")
@@ -83,6 +85,8 @@ def init_db():
         cur.execute("""CREATE TABLE IF NOT EXISTS shop_rocket(
             gid TEXT PRIMARY KEY, uid TEXT, bet BIGINT, crash DOUBLE PRECISION, t0 DOUBLE PRECISION,
             state TEXT, cash_mult DOUBLE PRECISION, payout BIGINT)""")
+        cur.execute("""CREATE TABLE IF NOT EXISTS shop_orders(
+            oid TEXT PRIMARY KEY, uid TEXT, product TEXT, options TEXT, amount BIGINT, status TEXT, created BIGINT)""")
     c.close()
 
 class IdIn(BaseModel): id: str
@@ -100,6 +104,7 @@ class MinesCash(BaseModel): id: str; gid: str
 class RocketStart(BaseModel): id: str; bet: int
 class RocketCtl(BaseModel): id: str; gid: str
 class ResetAll(BaseModel): confirm: bool = False
+class MarkPaid(BaseModel): oid: str
 
 @app.on_event("startup")
 def startup():
@@ -109,7 +114,7 @@ def startup():
 def serve_index():
     html = INDEX.read_text(encoding="utf-8")
     if "banners.js" not in html:
-        html = html.replace("</body>", '<script src="/static/banners.js?v=15"></script></body>')
+        html = html.replace("</body>", '<script src="/static/banners.js?v=18"></script></body>')
     return HTMLResponse(html)
 
 @app.get("/")
@@ -123,8 +128,8 @@ def config():
     c = MEM["conf"]
     return {"case_free": c["case_free"], "case_paid": c["case_paid"], "case_paid_cost": c["case_paid_cost"],
             "wheel": c["wheel"], "wheel_cost": c["wheel_cost"], "upgrader_mults": c["upgrader_mults"],
-            "rocket_min_bet": ROCKET_MIN_BET,
-            "channel": CHANNEL, "free_cd": FREE_CD, "points_per_star": POINTS_PER_STAR}
+            "rocket_min_bet": ROCKET_MIN_BET, "star_prices": STAR_PRICES,
+            "channel": CHANNEL, "free_cd": FREE_CD}
 
 def get_meta(key):
     c = conn()
@@ -163,17 +168,18 @@ async def check_sub(uid: str):
     except Exception:
         return {"subscribed": False, "status": "?"}
 
-EMPTY = {"stars": 0, "free_ready_at": 0, "registered": False, "phone": "", "username": "", "name": "", "rocket_n": 0}
+EMPTY = {"stars": 0, "free_ready_at": 0, "registered": False, "phone": "", "username": "", "name": "", "rocket_n": 0, "mines_n": 0}
 
 def get_user(uid):
     c = conn()
     if c:
         with c.cursor() as cur:
-            cur.execute("SELECT stars, free_ready_at, registered, phone, username, name, rocket_n FROM shop_users WHERE id=%s", (uid,))
+            cur.execute("SELECT stars, free_ready_at, registered, phone, username, name, rocket_n, mines_n FROM shop_users WHERE id=%s", (uid,))
             r = cur.fetchone()
         c.close()
         if r: return {"stars": int(r[0] or 0), "free_ready_at": int(r[1] or 0), "registered": bool(r[2]),
-                      "phone": r[3] or "", "username": r[4] or "", "name": r[5] or "", "rocket_n": int(r[6] or 0)}
+                      "phone": r[3] or "", "username": r[4] or "", "name": r[5] or "",
+                      "rocket_n": int(r[6] or 0), "mines_n": int(r[7] or 0)}
         return None
     return MEM["users"].get(uid)
 
@@ -182,13 +188,13 @@ def save_user(uid, u):
     c = conn()
     if c:
         with c.cursor() as cur:
-            cur.execute("""INSERT INTO shop_users(id,name,phone,username,registered,stars,free_ready_at,updated,rocket_n)
-                VALUES(%s,%s,%s,%s,%s,%s,%s,%s,%s)
+            cur.execute("""INSERT INTO shop_users(id,name,phone,username,registered,stars,free_ready_at,updated,rocket_n,mines_n)
+                VALUES(%s,%s,%s,%s,%s,%s,%s,%s,%s,%s)
                 ON CONFLICT(id) DO UPDATE SET name=EXCLUDED.name, phone=EXCLUDED.phone, username=EXCLUDED.username,
                 registered=EXCLUDED.registered, stars=EXCLUDED.stars, free_ready_at=EXCLUDED.free_ready_at,
-                updated=EXCLUDED.updated, rocket_n=EXCLUDED.rocket_n""",
+                updated=EXCLUDED.updated, rocket_n=EXCLUDED.rocket_n, mines_n=EXCLUDED.mines_n""",
                 (uid, u.get("name",""), u.get("phone",""), u.get("username",""), u.get("registered",False),
-                 u["stars"], u["free_ready_at"], now, u.get("rocket_n",0)))
+                 u["stars"], u["free_ready_at"], now, u.get("rocket_n",0), u.get("mines_n",0)))
         c.close()
     else:
         MEM["users"][uid] = u
@@ -218,13 +224,37 @@ def setmanager(r: IdIn, req: Request):
 @app.get("/api/shop/manager")
 def manager(): return {"id": get_meta("manager_id") or ""}
 
+def order_save(oid, o):
+    c = conn()
+    if c:
+        with c.cursor() as cur:
+            cur.execute("""INSERT INTO shop_orders(oid,uid,product,options,amount,status,created) VALUES(%s,%s,%s,%s,%s,%s,%s)
+                ON CONFLICT(oid) DO UPDATE SET status=EXCLUDED.status""",
+                (oid, o["uid"], o["product"], o["options"], o["amount"], o["status"], int(time.time())))
+        c.close()
+    else:
+        MEM["orders"][oid] = o
+
+def order_get(oid):
+    c = conn()
+    if c:
+        with c.cursor() as cur:
+            cur.execute("SELECT uid, product, options, amount, status FROM shop_orders WHERE oid=%s", (oid,))
+            r = cur.fetchone()
+        c.close()
+        if r: return {"uid": r[0], "product": r[1], "options": r[2], "amount": int(r[3]), "status": r[4]}
+        return None
+    return MEM["orders"].get(oid)
+
 @app.post("/api/shop/order")
 async def order(o: OrderIn):
     u = get_user(o.id)
     if not u or not u.get("registered"): raise HTTPException(400, "not registered")
     mgr = get_meta("manager_id")
     if not mgr: raise HTTPException(400, "manager not connected")
-    text = (f"🟢 <b>Новый заказ</b>\n\n🛒 Товар: <b>{o.product}</b>\n⚙️ Параметры: {o.options or '—'}\n"
+    oid = uuid.uuid4().hex[:10]
+    order_save(oid, {"uid": o.id, "product": o.product, "options": o.options, "amount": 0, "status": "new"})
+    text = (f"🟢 <b>Новый заказ</b> <code>{oid}</code>\n\n🛒 Товар: <b>{o.product}</b>\n⚙️ Параметры: {o.options or '—'}\n"
             f"👤 От: {u.get('name','?')} (@{u.get('username','без_юза')})\n🆔 id: <code>{o.id}</code>\n"
             f"📱 Контакт: <code>{u.get('phone','нет')}</code>\n💬 Комментарий: {o.comment or '—'}\n"
             f"🕐 {time.strftime('%d.%m.%Y %H:%M')}")
@@ -233,7 +263,35 @@ async def order(o: OrderIn):
                           json={"chat_id": int(mgr), "text": text, "parse_mode": "HTML"}) as r:
             d = await r.json()
     if not d.get("ok"): raise HTTPException(500, d.get("description", "send failed"))
-    return {"ok": True}
+    return {"ok": True, "oid": oid}
+
+@app.post("/api/shop/invoice")
+async def invoice(o: OrderIn):
+    u = get_user(o.id)
+    if not u or not u.get("registered"): raise HTTPException(400, "not registered")
+    if not BOT_TOKEN: raise HTTPException(500, "no bot token")
+    table = STAR_PRICES.get(o.product)
+    if not table: raise HTTPException(400, "product not payable with stars")
+    amount = table.get(o.options, table.get("default"))
+    if not amount: raise HTTPException(400, "unknown option")
+    oid = uuid.uuid4().hex[:10]
+    order_save(oid, {"uid": o.id, "product": o.product, "options": o.options, "amount": amount, "status": "pending"})
+    async with aiohttp.ClientSession() as s:
+        async with s.post(f"https://api.telegram.org/bot{BOT_TOKEN}/createInvoiceLink", json={
+            "title": o.product[:32], "description": (o.options or o.product)[:128],
+            "payload": oid, "currency": "XTR",
+            "prices": [{"label": o.options or o.product, "amount": amount}]}) as r:
+            d = await r.json()
+    if not d.get("ok"): raise HTTPException(500, d.get("description", "invoice failed"))
+    return {"ok": True, "url": d["result"], "oid": oid, "amount": amount}
+
+@app.post("/api/shop/markpaid")
+def markpaid(m: MarkPaid, req: Request):
+    if req.headers.get("X-Admin-Id") != ADMIN_ID: raise HTTPException(403, "bot only")
+    o = order_get(m.oid)
+    if not o: raise HTTPException(404, "order not found")
+    o["status"] = "paid"; order_save(m.oid, o)
+    return {"ok": True, "order": o}
 
 @app.post("/api/shop/resetall")
 def resetall(r: ResetAll, req: Request):
@@ -463,13 +521,16 @@ def mines_save(gid, g):
 def mines_start(m: MinesStart):
     user = get_user(m.id) or dict(EMPTY)
     if not user.get("registered"): raise HTTPException(400, "not registered")
-    if m.mines not in (3, 5, 10): raise HTTPException(400, "bad mines")
+    if m.mines not in (3, 4, 5, 10): raise HTTPException(400, "bad mines")
     if m.bet < 10: raise HTTPException(400, "bet too small")
     if user["stars"] < m.bet: return {"ok": False, "reason": "no_stars"}
-    user["stars"] -= m.bet; save_user(m.id, user)
+    user["stars"] -= m.bet
+    user["mines_n"] = user.get("mines_n", 0) + 1
+    save_user(m.id, user)
     gid = uuid.uuid4().hex[:12]
+    win_game = (user["mines_n"] % 3 == 0) and m.mines <= 4
     g = {"uid": m.id, "bet": m.bet, "mines": random.sample(range(25), m.mines), "picks": [],
-         "state": "active", "win": random.randint(1, WIN_ONE_IN) == 1}
+         "state": "active", "win": win_game}
     mines_save(gid, g)
     return {"ok": True, "gid": gid, "bet": m.bet, "mines_count": m.mines, "stars": user["stars"]}
 
@@ -479,9 +540,9 @@ def mines_reveal(m: MinesCell):
     if not g or g["uid"] != m.id: raise HTTPException(404, "game not found")
     if g["state"] != "active": raise HTTPException(400, "game over")
     if not (0 <= m.cell <= 24) or m.cell in g["picks"]: raise HTTPException(400, "bad cell")
-    forced_loss = (not g.get("win")) and len(g["picks"]) == 0
-    if forced_loss and m.cell not in g["mines"]:
-        g["mines"].append(m.cell)
+    if not g.get("win") and len(g["picks"]) == 0:
+        keep = [x for x in g["mines"] if x != m.cell][:len(g["mines"]) - 1]
+        g["mines"] = [m.cell] + keep
     if m.cell in g["mines"]:
         g["state"] = "lost"; mines_save(m.gid, g)
         return {"ok": True, "safe": False, "mines": g["mines"], "stars": get_user(m.id)["stars"]}
@@ -508,7 +569,6 @@ def mines_cashout(m: MinesCash):
     u = get_user(m.id); u["stars"] += payout; save_user(m.id, u)
     return {"ok": True, "payout": payout, "mult": round(mult, 2), "mines": g["mines"], "stars": u["stars"]}
 
-# ===== РАКЕТА =====
 def rocket_get(gid):
     c = conn()
     if c:
