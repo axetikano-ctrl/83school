@@ -1,4 +1,4 @@
-"""server.py — sTONks: кошелёк Stars (пополнение XTR 1:1, админ-кредит, оплата товаров), игры на демо-баллах"""
+"""server.py — sTONks: единый игровой баланс, история игр, шансы кейса +5, мины каждая 3-я"""
 import os, re, time, math, random, uuid
 from pathlib import Path
 import aiohttp
@@ -22,9 +22,9 @@ INDEX = Path("frontend/index.html")
 CONF = {
     "case_free": [{"prize": 100, "chance": 1}, {"prize": 50, "chance": 1},
                   {"prize": 25, "chance": 1}, {"prize": 0, "chance": 97}],
-    "case_paid": [{"prize": 1000, "chance": 1}, {"prize": 500, "chance": 1},
-                  {"prize": 200, "chance": 1}, {"prize": 150, "chance": 1},
-                  {"prize": 25, "chance": 46}, {"prize": 15, "chance": 50}],
+    "case_paid": [{"prize": 1000, "chance": 6}, {"prize": 500, "chance": 6},
+                  {"prize": 200, "chance": 6}, {"prize": 150, "chance": 6},
+                  {"prize": 25, "chance": 38}, {"prize": 15, "chance": 38}],
     "case_paid_cost": 300,
     "wheel":     [{"prize": "NFT", "chance": 1}, {"prize": 1000, "chance": 1},
                   {"prize": 200, "chance": 1}, {"prize": 150, "chance": 1},
@@ -54,7 +54,7 @@ def rocket_crash_point(play_n):
 
 app = FastAPI(title="sTONks Shop")
 app.add_middleware(CORSMiddleware, allow_origins=["*"], allow_methods=["*"], allow_headers=["*"])
-MEM = {"users": {}, "meta": {}, "promos": {}, "redemptions": set(), "mines": {}, "rocket": {}, "orders": {},
+MEM = {"users": {}, "meta": {}, "promos": {}, "redemptions": set(), "mines": {}, "rocket": {}, "orders": {}, "history": [],
        "conf": {k: ([dict(x) for x in v] if isinstance(v, list) and v and isinstance(v[0], dict) else v) for k, v in CONF.items()}}
 
 def conn():
@@ -72,9 +72,9 @@ def init_db():
         cur.execute("""CREATE TABLE IF NOT EXISTS shop_users(
             id TEXT PRIMARY KEY, name TEXT, phone TEXT, username TEXT,
             registered BOOLEAN DEFAULT FALSE,
-            stars BIGINT DEFAULT 0, wallet BIGINT DEFAULT 0, free_ready_at BIGINT DEFAULT 0, updated BIGINT)""")
+            stars BIGINT DEFAULT 0, free_ready_at BIGINT DEFAULT 0, updated BIGINT)""")
         for col in ("name TEXT", "phone TEXT", "username TEXT", "registered BOOLEAN DEFAULT FALSE",
-                    "rocket_n BIGINT DEFAULT 0", "mines_n BIGINT DEFAULT 0", "wallet BIGINT DEFAULT 0"):
+                    "rocket_n BIGINT DEFAULT 0", "mines_n BIGINT DEFAULT 0"):
             cur.execute(f"ALTER TABLE shop_users ADD COLUMN IF NOT EXISTS {col}")
         cur.execute("CREATE TABLE IF NOT EXISTS shop_meta(key TEXT PRIMARY KEY, value TEXT)")
         cur.execute("CREATE TABLE IF NOT EXISTS shop_promos(code TEXT PRIMARY KEY, reward BIGINT, max_uses INT, uses INT DEFAULT 0)")
@@ -87,11 +87,13 @@ def init_db():
             state TEXT, cash_mult DOUBLE PRECISION, payout BIGINT)""")
         cur.execute("""CREATE TABLE IF NOT EXISTS shop_orders(
             oid TEXT PRIMARY KEY, uid TEXT, product TEXT, options TEXT, amount BIGINT, status TEXT, created BIGINT)""")
+        cur.execute("""CREATE TABLE IF NOT EXISTS shop_history(
+            hid SERIAL PRIMARY KEY, uid TEXT, game TEXT, stake BIGINT, payout BIGINT,
+            mult DOUBLE PRECISION, result TEXT, created BIGINT)""")
     c.close()
 
 class IdIn(BaseModel): id: str
 class AddIn(BaseModel): id: str; amount: int
-class WalletIn(BaseModel): id: str; stars: int
 class ProbIn(BaseModel): key: str; chances: list
 class RegIn(BaseModel): id: str; phone: str = ""; name: str = "user"; username: str = ""
 class OrderIn(BaseModel): id: str; product: str; options: str = ""; comment: str = ""
@@ -115,7 +117,7 @@ def startup():
 def serve_index():
     html = INDEX.read_text(encoding="utf-8")
     if "banners.js" not in html:
-        html = html.replace("</body>", '<script src="/static/banners.js?v=20"></script></body>')
+        html = html.replace("</body>", '<script src="/static/banners.js?v=21"></script></body>')
     return HTMLResponse(html)
 
 @app.get("/")
@@ -169,18 +171,18 @@ async def check_sub(uid: str):
     except Exception:
         return {"subscribed": False, "status": "?"}
 
-EMPTY = {"stars": 0, "wallet": 0, "free_ready_at": 0, "registered": False, "phone": "", "username": "", "name": "", "rocket_n": 0, "mines_n": 0}
+EMPTY = {"stars": 0, "free_ready_at": 0, "registered": False, "phone": "", "username": "", "name": "", "rocket_n": 0, "mines_n": 0}
 
 def get_user(uid):
     c = conn()
     if c:
         with c.cursor() as cur:
-            cur.execute("SELECT stars, free_ready_at, registered, phone, username, name, rocket_n, mines_n, wallet FROM shop_users WHERE id=%s", (uid,))
+            cur.execute("SELECT stars, free_ready_at, registered, phone, username, name, rocket_n, mines_n FROM shop_users WHERE id=%s", (uid,))
             r = cur.fetchone()
         c.close()
         if r: return {"stars": int(r[0] or 0), "free_ready_at": int(r[1] or 0), "registered": bool(r[2]),
                       "phone": r[3] or "", "username": r[4] or "", "name": r[5] or "",
-                      "rocket_n": int(r[6] or 0), "mines_n": int(r[7] or 0), "wallet": int(r[8] or 0)}
+                      "rocket_n": int(r[6] or 0), "mines_n": int(r[7] or 0)}
         return None
     return MEM["users"].get(uid)
 
@@ -189,23 +191,51 @@ def save_user(uid, u):
     c = conn()
     if c:
         with c.cursor() as cur:
-            cur.execute("""INSERT INTO shop_users(id,name,phone,username,registered,stars,wallet,free_ready_at,updated,rocket_n,mines_n)
-                VALUES(%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s)
+            cur.execute("""INSERT INTO shop_users(id,name,phone,username,registered,stars,free_ready_at,updated,rocket_n,mines_n)
+                VALUES(%s,%s,%s,%s,%s,%s,%s,%s,%s,%s)
                 ON CONFLICT(id) DO UPDATE SET name=EXCLUDED.name, phone=EXCLUDED.phone, username=EXCLUDED.username,
-                registered=EXCLUDED.registered, stars=EXCLUDED.stars, wallet=EXCLUDED.wallet, free_ready_at=EXCLUDED.free_ready_at,
+                registered=EXCLUDED.registered, stars=EXCLUDED.stars, free_ready_at=EXCLUDED.free_ready_at,
                 updated=EXCLUDED.updated, rocket_n=EXCLUDED.rocket_n, mines_n=EXCLUDED.mines_n""",
                 (uid, u.get("name",""), u.get("phone",""), u.get("username",""), u.get("registered",False),
-                 u["stars"], u.get("wallet",0), u["free_ready_at"], now, u.get("rocket_n",0), u.get("mines_n",0)))
+                 u["stars"], u["free_ready_at"], now, u.get("rocket_n",0), u.get("mines_n",0)))
         c.close()
     else:
         MEM["users"][uid] = u
+
+def hist_save(uid, game, stake, payout, mult, result):
+    now = int(time.time())
+    c = conn()
+    if c:
+        with c.cursor() as cur:
+            cur.execute("INSERT INTO shop_history(uid,game,stake,payout,mult,result,created) VALUES(%s,%s,%s,%s,%s,%s,%s)",
+                        (uid, game, stake, payout, mult, result, now))
+        c.close()
+    else:
+        MEM["history"].insert(0, {"uid": uid, "game": game, "stake": stake, "payout": payout,
+                                  "mult": mult, "result": result, "created": now})
+        del MEM["history"][500:]
+
+@app.get("/api/shop/history")
+def history(id: str, game: str = "", limit: int = 30, offset: int = 0):
+    c = conn()
+    if c:
+        with c.cursor() as cur:
+            if game:
+                cur.execute("SELECT game,stake,payout,mult,result,created FROM shop_history WHERE uid=%s AND game=%s ORDER BY hid DESC LIMIT %s OFFSET %s", (id, game, limit, offset))
+            else:
+                cur.execute("SELECT game,stake,payout,mult,result,created FROM shop_history WHERE uid=%s ORDER BY hid DESC LIMIT %s OFFSET %s", (id, limit, offset))
+            rows = [{"game": r[0], "stake": int(r[1]), "payout": int(r[2]), "mult": float(r[3]), "result": r[4], "created": int(r[5])} for r in cur.fetchall()]
+        c.close()
+        return {"items": rows}
+    items = [h for h in MEM["history"] if h["uid"] == id and (not game or h["game"] == game)]
+    return {"items": items[offset:offset+limit]}
 
 @app.get("/api/shop/me")
 async def me(id: str):
     u = get_user(id) or dict(EMPTY)
     sub = await check_sub(id)
     now = int(time.time())
-    return {"stars": u["stars"], "wallet": u.get("wallet",0), "subscribed": sub["subscribed"], "registered": bool(u["registered"]),
+    return {"stars": u["stars"], "subscribed": sub["subscribed"], "registered": bool(u["registered"]),
             "free_in": max(0, u["free_ready_at"] - now), "sub_diag": sub,
             "is_staff": id == ADMIN_ID or id == get_meta("manager_id")}
 
@@ -224,51 +254,6 @@ def setmanager(r: IdIn, req: Request):
 
 @app.get("/api/shop/manager")
 def manager(): return {"id": get_meta("manager_id") or ""}
-
-@app.post("/api/shop/wallet_invoice")
-async def wallet_invoice(w: WalletIn):
-    u = get_user(w.id)
-    if not u or not u.get("registered"): raise HTTPException(400, "not registered")
-    if not (10 <= w.stars <= 100000): raise HTTPException(400, "stars 10..100000")
-    if not BOT_TOKEN: raise HTTPException(500, "no bot token")
-    payload = f"WALLET:{w.id}:{w.stars}"
-    async with aiohttp.ClientSession() as s:
-        async with s.post(f"https://api.telegram.org/bot{BOT_TOKEN}/createInvoiceLink", json={
-            "title": "Пополнение баланса sTONks", "description": f"{w.stars} Stars на баланс магазина",
-            "payload": payload, "currency": "XTR",
-            "prices": [{"label": f"{w.stars} Stars", "amount": w.stars}]}) as r:
-            d = await r.json()
-    if not d.get("ok"): raise HTTPException(500, d.get("description", "invoice failed"))
-    return {"ok": True, "url": d["result"], "stars": w.stars}
-
-@app.post("/api/shop/wallet_credit")
-def wallet_credit(w: WalletIn, req: Request):
-    if not is_staff(req): raise HTTPException(403, "staff only")
-    u = get_user(w.id) or dict(EMPTY)
-    u["wallet"] = max(0, u.get("wallet",0) + w.stars)
-    save_user(w.id, u)
-    return {"ok": True, "wallet": u["wallet"]}
-
-@app.post("/api/shop/order_wallet")
-async def order_wallet(o: OrderIn):
-    u = get_user(o.id)
-    if not u or not u.get("registered"): raise HTTPException(400, "not registered")
-    table = STAR_PRICES.get(o.product)
-    if not table: raise HTTPException(400, "product not payable")
-    price = table.get(o.options, table.get("default"))
-    if not price: raise HTTPException(400, "unknown option")
-    if u.get("wallet",0) < price: return {"ok": False, "reason": "insufficient", "price": price, "wallet": u.get("wallet",0)}
-    u["wallet"] -= price; save_user(o.id, u)
-    oid = uuid.uuid4().hex[:10]
-    mgr = get_meta("manager_id")
-    if mgr:
-        text = (f"💰 <b>ОПЛАЧЕНО с баланса</b> <code>{oid}</code>\n🛒 {o.product} · {o.options}\n⭐ {price} Stars\n"
-                f"👤 {u.get('name','?')} (@{u.get('username','—')}) id <code>{o.id}</code>\nВыдай товар.")
-        async with aiohttp.ClientSession() as s:
-            async with s.post(f"https://api.telegram.org/bot{BOT_TOKEN}/sendMessage",
-                              json={"chat_id": int(mgr), "text": text, "parse_mode": "HTML"}) as r:
-                pass
-    return {"ok": True, "oid": oid, "price": price, "wallet": u["wallet"]}
 
 def order_save(oid, o):
     c = conn()
@@ -393,6 +378,7 @@ async def case_free(u: IdIn):
     prize = roll(MEM["conf"]["case_free"])
     user["stars"] += prize; user["free_ready_at"] = now + FREE_CD
     save_user(u.id, user)
+    hist_save(u.id, "cases", 0, prize, 0, "win" if prize > 0 else "lose")
     return {"ok": True, "prize": prize, "stars": user["stars"]}
 
 @app.post("/api/shop/case_paid")
@@ -404,6 +390,7 @@ def case_paid(u: IdIn):
     user["stars"] -= cost
     prize = roll(MEM["conf"]["case_paid"]); user["stars"] += prize
     save_user(u.id, user)
+    hist_save(u.id, "cases", cost, prize, 0, "win" if prize > 0 else "lose")
     return {"ok": True, "prize": prize, "stars": user["stars"]}
 
 @app.post("/api/shop/wheel")
@@ -414,8 +401,10 @@ def wheel(u: IdIn):
     if user["stars"] < cost: return {"ok": False, "reason": "no_stars"}
     user["stars"] -= cost
     prize = roll(MEM["conf"]["wheel"])
+    pay = prize if prize != "NFT" else 1000
     if prize != "NFT": user["stars"] += prize
     save_user(u.id, user)
+    hist_save(u.id, "wheel", cost, pay if prize != "NFT" else 0, 0, "win" if prize != "NFT" and prize > 0 else ("nft" if prize == "NFT" else "lose"))
     return {"ok": True, "prize": prize, "stars": user["stars"]}
 
 @app.post("/api/shop/addstars")
@@ -533,6 +522,7 @@ def upgrade(u: UpIn):
     payout = int(u.stake * u.mult) if win else 0
     user["stars"] += payout
     save_user(u.id, user)
+    hist_save(u.id, "upgrade", u.stake, payout, u.mult if win else 0, "win" if win else "lose")
     return {"ok": True, "win": win, "chance": chance, "payout": payout, "stars": user["stars"]}
 
 def mines_mult(mines, k):
@@ -574,7 +564,7 @@ def mines_start(m: MinesStart):
     user["mines_n"] = user.get("mines_n", 0) + 1
     save_user(m.id, user)
     gid = uuid.uuid4().hex[:12]
-    win_game = (user["mines_n"] % 3 == 0) and m.mines <= 4
+    win_game = (user["mines_n"] % 3 == 0)
     g = {"uid": m.id, "bet": m.bet, "mines": random.sample(range(25), m.mines), "picks": [],
          "state": "active", "win": win_game}
     mines_save(gid, g)
@@ -591,6 +581,7 @@ def mines_reveal(m: MinesCell):
         g["mines"] = [m.cell] + keep
     if m.cell in g["mines"]:
         g["state"] = "lost"; mines_save(m.gid, g)
+        hist_save(m.id, "mines", g["bet"], 0, 0, "lose")
         return {"ok": True, "safe": False, "mines": g["mines"], "stars": get_user(m.id)["stars"]}
     g["picks"].append(m.cell)
     k = len(g["picks"]); mult = mines_mult(len(g["mines"]), k)
@@ -598,6 +589,7 @@ def mines_reveal(m: MinesCell):
     if k == 25 - len(g["mines"]):
         g["state"] = "won"; mines_save(m.gid, g)
         u = get_user(m.id); u["stars"] += payout; save_user(m.id, u)
+        hist_save(m.id, "mines", g["bet"], payout, round(mult, 2), "win")
         return {"ok": True, "safe": True, "auto": True, "mult": round(mult, 2), "payout": payout, "mines": g["mines"], "stars": u["stars"]}
     mines_save(m.gid, g)
     nxt = mines_mult(len(g["mines"]), k + 1)
@@ -613,6 +605,7 @@ def mines_cashout(m: MinesCash):
     payout = int(g["bet"] * mult)
     g["state"] = "won"; mines_save(m.gid, g)
     u = get_user(m.id); u["stars"] += payout; save_user(m.id, u)
+    hist_save(m.id, "mines", g["bet"], payout, round(mult, 2), "win")
     return {"ok": True, "payout": payout, "mult": round(mult, 2), "mines": g["mines"], "stars": u["stars"]}
 
 def rocket_get(gid):
@@ -663,6 +656,7 @@ def rocket_state(m: RocketCtl):
     cur = rocket_growth(time.time() - g["t0"])
     if cur >= g["crash"]:
         g["state"] = "crashed"; rocket_save(m.gid, g)
+        hist_save(m.id, "rocket", g["bet"], 0, g["crash"], "lose")
         return {"flying": False, "crashed": True, "cur": g["crash"], "crash": g["crash"], "payout": 0}
     return {"flying": True, "crashed": False, "cur": round(cur, 2)}
 
@@ -675,11 +669,13 @@ def rocket_cash(m: RocketCtl):
     user = get_user(m.id) or dict(EMPTY)
     if cur >= g["crash"]:
         g["state"] = "crashed"; rocket_save(m.gid, g)
+        hist_save(m.id, "rocket", g["bet"], 0, g["crash"], "lose")
         return {"ok": True, "crashed": True, "mult": g["crash"], "payout": 0, "stars": user["stars"]}
     payout = int(g["bet"] * cur)
     g["state"] = "won"; g["cash_mult"] = round(cur, 2); g["payout"] = payout
     rocket_save(m.gid, g)
     user["stars"] += payout; save_user(m.id, user)
+    hist_save(m.id, "rocket", g["bet"], payout, round(cur, 2), "win")
     return {"ok": True, "crashed": False, "mult": round(cur, 2), "payout": payout, "stars": user["stars"]}
 
 app.mount("/static", StaticFiles(directory="frontend"), name="static")

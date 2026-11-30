@@ -1,4 +1,4 @@
-"""bot.py — sTONks: команды, приём Stars-оплат (товары и кошелёк), /give, /wallet"""
+"""bot.py — sTONks: команды, приём оплат товаров, /give = начисление баланса, история"""
 import asyncio, logging, re
 from pathlib import Path
 import aiohttp
@@ -71,15 +71,16 @@ async def welcome(m: types.Message):
     if wf:
         try:
             await m.answer_photo(FSInputFile(wf),
-                caption='🟢 sTONks — баланс в звёздах, товары сразу с баланса. Жми «Открыть магазин».',
+                caption='🟢 sTONks — единый баланс, игры и история. Жми «Открыть магазин».',
                 reply_markup=kb())
             return
         except Exception as e:
             log.warning('welcome photo failed: %s', e)
     await m.answer(
         f"🟢 {hbold(m.from_user.first_name or 'друг')}, ты в sTONks Shop!\n\n"
-        "⭐ Баланс пополняется звёздами 1:1 и тратится на товары\n"
-        "🎮 Игры — на демо-баллах (фри-кейс, промокоды)\n\n👇 Открывай:",
+        "⭐ Единый баланс: фри-кейс, промокоды, начисления\n"
+        "🎮 Кейсы, рулетка, апгрейдер, мины, ракета + история игр\n"
+        "🛒 Товары оплачиваются отдельно реальными Telegram Stars\n\n👇 Открывай:",
         parse_mode="HTML", reply_markup=kb())
 
 @dp.message(CommandStart())
@@ -99,10 +100,10 @@ async def start(m: types.Message):
 @dp.message(Command("help"))
 async def help(m: types.Message):
     role, _ = await staff_id(m)
-    txt = ("🟢 sTONks — команды\n\n👤 /start /id /wallet /subcheck /help\n")
+    txt = ("🟢 sTONks — команды\n\n👤 /start /id /balance /subcheck /help\n")
     if role:
-        txt += ("\n🛠 Стафф:\n/addstars [id] N — демо-баллы\n/give <id> <stars> — закинуть звёзды на баланс\n"
-                "/prob list | /prob case_free 1 1 1 97\n/prob case_paid 1 1 1 1 46 50 | /prob wheel 1 1 1 1 96\n"
+        txt += ("\n🛠 Стафф:\n/give <id> N — начислить баланс\n/addstars [id] N — то же\n"
+                "/prob list | /prob case_paid 6 6 6 6 38 38\n/prob case_free 1 1 1 97 | /prob wheel 1 1 1 1 96\n"
                 "/promo add CODE 500 100 | /promo list\n/reset <id> | /resetall yes\n")
     if m.from_user.id == ADMIN_ID:
         txt += "\n👑 /setmanager <id> | /moveid old new\nПерешли сообщение → ID отправителя\n"
@@ -112,11 +113,11 @@ async def help(m: types.Message):
 async def my_id(m: types.Message):
     await m.answer(f"🆔 Твой ID: <code>{m.from_user.id}</code>\n@{m.from_user.username or 'нет'}", parse_mode="HTML")
 
-@dp.message(Command("wallet"))
-async def wallet(m: types.Message):
+@dp.message(Command("balance"))
+async def balance(m: types.Message):
     d = await api_get(f"/api/shop/me?id={m.from_user.id}")
     if not d: return await m.answer("⚠️ Сервер недоступен")
-    await m.answer(f"⭐ Баланс кошелька: {d.get('wallet',0)} Stars\n🎮 Демо-баллы: {d.get('stars',0)}\n\nПополнить: в мини-аппе кнопка «+».")
+    await m.answer(f"⭐ Баланс: {d.get('stars',0)}\n\nПополнение: фри-кейс, промокоды, начисления стаффа.")
 
 @dp.message(Command("subcheck"))
 async def subcheck(m: types.Message):
@@ -130,9 +131,9 @@ async def give(m: types.Message):
     role, sid = await staff_id(m)
     if not role: return await m.answer("⛔ Только стафф")
     parts = (m.text or "").split()
-    if len(parts) != 3: return await m.answer("Формат: /give <id> <stars>")
-    st, d = await api_post("/api/shop/wallet_credit", {"id": parts[1], "stars": int(parts[2])}, staff_id=sid, admin=(role == 'admin'))
-    await m.answer(f"✅ Баланс {parts[1]}: {d.get('wallet')} Stars" if st == 200 else f"⚠️ {d}")
+    if len(parts) != 3: return await m.answer("Формат: /give <id> <N>")
+    st, d = await api_post("/api/shop/addstars", {"id": parts[1], "amount": int(parts[2])}, staff_id=sid, admin=(role == 'admin'))
+    await m.answer(f"✅ Баланс {parts[1]}: {d.get('stars')}" if st == 200 else f"⚠️ {d}")
 
 @dp.message(Command("addstars"))
 async def addstars(m: types.Message):
@@ -145,14 +146,14 @@ async def addstars(m: types.Message):
     st, d = await api_post("/api/shop/addstars", {"id": uid, "amount": amount}, staff_id=sid, admin=(role == 'admin'))
     if st == 0: return await m.answer("⚠️ Сервер недоступен")
     if st != 200: return await m.answer(f"⚠️ {d}")
-    await m.answer(f"✅ Демо-баллы {uid}: {d.get('stars')}")
+    await m.answer(f"✅ Баланс {uid}: {d.get('stars')}")
 
 @dp.message(Command("prob"))
 async def prob(m: types.Message):
     role, sid = await staff_id(m)
     if not role: return await m.answer("⛔ Только стафф")
     parts = (m.text or "").split()
-    if len(parts) < 2: return await m.answer("Формат: /prob list | /prob case_paid 1 1 1 1 46 50")
+    if len(parts) < 2: return await m.answer("Формат: /prob list | /prob case_paid 6 6 6 6 38 38")
     if parts[1] == "list":
         d = await api_get("/api/shop/prob")
         if not d: return await m.answer("⚠️ Сервер недоступен")
@@ -194,7 +195,7 @@ async def resetall(m: types.Message):
     if not role: return await m.answer("⛔ Только стафф")
     parts = (m.text or "").split()
     if len(parts) < 2 or parts[1] != 'yes':
-        return await m.answer("⚠️ Сбросить ВСЕ демо-балансы до 0?\nПодтверди: /resetall yes")
+        return await m.answer("⚠️ Сбросить ВСЕ балансы до 0?\nПодтверди: /resetall yes")
     st, d = await api_post("/api/shop/resetall", {"confirm": True}, staff_id=sid, admin=(role == 'admin'))
     if st == 200: await m.answer(f"✅ Сброшено у {d.get('reset')} пользователей")
     elif st == 0: await m.answer("⚠️ Сервер недоступен")
@@ -233,11 +234,6 @@ async def pre_checkout(q: types.PreCheckoutQuery):
 async def on_paid(m: types.Message):
     sp = m.successful_payment
     payload = sp.invoice_payload
-    if payload.startswith("WALLET:"):
-        _, uid, stars = payload.split(":", 2)
-        st, d = await api_post("/api/shop/wallet_credit", {"id": uid, "stars": int(stars)}, admin=True)
-        await m.answer(f"✅ Баланс пополнен на {stars} ⭐\nТекущий баланс: {d.get('wallet')} Stars.\nТрать в магазине кнопкой «С баланса».", parse_mode="HTML")
-        return
     st, d = await api_post("/api/shop/markpaid", {"oid": payload}, admin=True)
     await m.answer(f"✅ Оплата получена: {sp.total_amount} ⭐\nЗаказ <code>{payload}</code> оплачен. Менеджер выдаст товар.", parse_mode="HTML")
     if st == 200:
