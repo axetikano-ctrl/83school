@@ -3,4 +3,4 @@ fastapi
 uvicorn[standard]
 python-dotenv
 aiohttp
-psycopg[binary]
+psycopg[binary]python-multipart
