@@ -1,6 +1,5 @@
-aiogram>=3.13
 fastapi
-uvicorn[standard]
-python-dotenv
+uvicorn
 aiohttp
-psycopg[binary]python-multipart
+aiogram
+python-multipart
