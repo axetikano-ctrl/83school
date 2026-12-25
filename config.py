@@ -7,5 +7,5 @@ TIKTOK = os.getenv("TIKTOK", "https://tiktok.com/@audiotehnika.uz")
 INSTAGRAM = os.getenv("INSTAGRAM", "https://instagram.com/audiotehnika.uz")
 ADMIN_IDS = [x.strip() for x in os.getenv("ADMIN_IDS", "8062748340").split(",") if x.strip()]
 MANAGER_ID = os.getenv("MANAGER_ID", ADMIN_IDS[0] if ADMIN_IDS else "")
-MANAGER_LINK = os.getenv("MANAGER_LINK", "https://t.me/" + os.getenv("MANAGER_USERNAME", "logistickon"))
+MANAGER_LINK = os.getenv("MANAGER_LINK", "https://t.me/logistickon")
 DATABASE_URL = os.getenv("DATABASE_URL", "").strip()
