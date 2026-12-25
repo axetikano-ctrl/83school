@@ -1,6 +1,6 @@
 import os, json, time, uuid, hmac, hashlib, shutil, threading
 from pathlib import Path
-from urllib.parse import parse_qsl, unquote, quote
+from urllib.parse import parse_qsl, unquote
 import aiohttp
 from fastapi import FastAPI, Request, HTTPException, UploadFile, File
 from fastapi.staticfiles import StaticFiles
@@ -16,28 +16,12 @@ STORE = DATA / "store.json"
 STATUSES = ["active", "reserved", "sold"]
 LEAD_STATUSES = ["new", "processing", "done", "cancel"]
 SEED_CATS = [{"name":"Портативные","icon":"i-spk","ord":0},{"name":"Домашние","icon":"i-home","ord":1},{"name":"Для тусовок","icon":"i-fire","ord":2},{"name":"Сабвуферы","icon":"i-box","ord":3},{"name":"Аксессуары","icon":"i-mic","ord":4}]
-def spk(body, cone):
-    return "data:image/svg+xml;utf8," + quote("<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 200 200'><rect width='200' height='200' fill='%23161616'/>"+body+cone+"</svg>")
-IMGS = [
- spk("<rect x='60' y='30' width='80' height='140' rx='12' fill='%23242424'/>","<circle cx='100' cy='120' r='30' fill='%233a3a3a'/><circle cx='100' cy='120' r='12' fill='%23161616'/><circle cx='100' cy='60' r='10' fill='%233a3a3a'/>"),
- spk("<rect x='40' y='70' width='120' height='60' rx='30' fill='%23242424'/>","<circle cx='70' cy='100' r='18' fill='%233a3a3a'/><circle cx='130' cy='100' r='18' fill='%233a3a3a'/>"),
- spk("<rect x='40' y='50' width='120' height='100' rx='8' fill='%23242424'/>","<circle cx='80' cy='100' r='26' fill='%233a3a3a'/><circle cx='130' cy='80' r='12' fill='%233a3a3a'/><circle cx='130' cy='120' r='12' fill='%233a3a3a'/>"),
- spk("<rect x='50' y='40' width='100' height='120' rx='14' fill='%23242424'/>","<circle cx='100' cy='110' r='34' fill='%233a3a3a'/><circle cx='100' cy='110' r='14' fill='%23161616'/><rect x='70' y='55' width='60' height='10' rx='5' fill='%233a3a3a'/>"),
- spk("<rect x='45' y='60' width='110' height='80' rx='10' fill='%23242424'/>","<circle cx='100' cy='100' r='30' fill='%233a3a3a'/><circle cx='100' cy='100' r='10' fill='%23161616'/>"),
- spk("<rect x='85' y='40' width='30' height='90' rx='15' fill='%23242424'/>","<circle cx='100' cy='55' r='14' fill='%233a3a3a'/><rect x='80' y='140' width='40' height='20' rx='6' fill='%233a3a3a'/>"),
-]
-SEED = [
- {"title":"JBL PartyBox 310","price":4200000,"old_price":4700000,"category":"Для тусовок","status":"active","views":182,"orders":3,"rating":4.8,"reviews":64,"badge":"ХИТ","descr":"Мощная портативная колонка для вечеринок: 240 Вт, световое шоу, IPX4, до 18 часов.","specs":{"Мощность":"240 Вт","Автономность":"18 ч","Защита":"IPX4","Вес":"17.4 кг"},"photo":IMGS[0]},
- {"title":"JBL Charge 5","price":1350000,"old_price":1600000,"category":"Портативные","status":"active","views":240,"orders":6,"rating":4.9,"reviews":120,"badge":"ХИТ","descr":"Карманная мощь: 40 Вт, powerbank, IP67, 20 часов музыки.","specs":{"Мощность":"40 Вт","Автономность":"20 ч","Защита":"IP67"},"photo":IMGS[1]},
- {"title":"Marshall Stanmore II","price":3600000,"old_price":0,"category":"Домашние","status":"reserved","views":150,"orders":1,"rating":4.7,"reviews":38,"badge":"","descr":"Классический рок-дизайн и фирменный звук Marshall для дома.","specs":{"Мощность":"80 Вт","Питание":"сеть","Bluetooth":"5.0"},"photo":IMGS[2]},
- {"title":"Sony SRS-XV800","price":5100000,"old_price":5600000,"category":"Для тусовок","status":"active","views":120,"orders":0,"rating":4.6,"reviews":21,"badge":"НОВИНКА","descr":"Огромный звук и подсветка для больших вечеринок, караоке-входы.","specs":{"Автономность":"25 ч","Защита":"IPX4","Караоке":"да"},"photo":IMGS[3]},
- {"title":"Yamaha NS-SW100","price":2400000,"old_price":0,"category":"Сабвуферы","status":"sold","views":210,"orders":4,"rating":4.8,"reviews":52,"badge":"","descr":"Активный сабвуфер 100 Вт для глубокого баса дома.","specs":{"Мощность":"100 Вт","Динамик":"20 см"},"photo":IMGS[4]},
- {"title":"Беспроводной микрофон UHF","price":900000,"old_price":1100000,"category":"Аксессуары","status":"sold","views":95,"orders":2,"rating":4.5,"reviews":17,"badge":"","descr":"Двойной беспроводной микрофон для караоке и выступлений.","specs":{"Каналы":"2","Дальность":"50 м"},"photo":IMGS[5]},
-]
+
 app = FastAPI(title="AudioTehnika.UZ")
 app.add_middleware(CORSMiddleware, allow_origins=["*"], allow_methods=["*"], allow_headers=["*"])
 MEM = {"products": [], "users": {}, "leads": [], "cats": [], "seq": 1, "lseq": 1}
 _lock = threading.Lock()
+
 def conn():
     if not DATABASE_URL: return None
     try:
@@ -60,25 +44,15 @@ def init_db():
     if not c:
         load_store()
         if not MEM["cats"]: MEM["cats"] = [dict(x) for x in SEED_CATS]
-        if not MEM["products"]:
-            for s in SEED:
-                p = dict(s); p["id"] = MEM["seq"]; MEM["seq"] += 1; p["specs"] = json.dumps(s["specs"], ensure_ascii=False)
-                p["created"] = int(time.time()); p["sold_at"] = int(time.time()) if s["status"]=="sold" else None
-                MEM["products"].append(p)
         persist(); return
     with c.cursor() as cur:
         cur.execute("CREATE TABLE IF NOT EXISTS at_cats(name TEXT PRIMARY KEY, icon TEXT, ord INT)")
         cur.execute("CREATE TABLE IF NOT EXISTS at_users(id TEXT PRIMARY KEY,phone TEXT,name TEXT,username TEXT,lang TEXT DEFAULT '',registered BOOLEAN DEFAULT FALSE,created BIGINT)")
-        cur.execute("""CREATE TABLE IF NOT EXISTS at_products(id SERIAL PRIMARY KEY,title TEXT,price BIGINT,old_price BIGINT DEFAULT 0,category TEXT,descr TEXT,specs TEXT,photo TEXT,status TEXT DEFAULT 'active',views BIGINT DEFAULT 0,orders BIGINT DEFAULT 0,rating REAL DEFAULT 4.7,reviews INT DEFAULT 0,badge TEXT DEFAULT '',created BIGINT,sold_at BIGINT)""")
+        cur.execute("""CREATE TABLE IF NOT EXISTS at_products(id SERIAL PRIMARY KEY,title TEXT,price BIGINT,old_price BIGINT DEFAULT 0,category TEXT,descr TEXT,specs TEXT,photo TEXT,status TEXT DEFAULT 'active',views BIGINT DEFAULT 0,orders BIGINT DEFAULT 0,rating REAL DEFAULT 0,reviews INT DEFAULT 0,badge TEXT DEFAULT '',created BIGINT,sold_at BIGINT)""")
         cur.execute("CREATE TABLE IF NOT EXISTS at_leads(lid SERIAL PRIMARY KEY,uid TEXT,product_id INT,name TEXT,phone TEXT,status TEXT DEFAULT 'new',created BIGINT)")
         cur.execute("SELECT COUNT(*) FROM at_cats")
         if cur.fetchone()[0]==0:
             for x in SEED_CATS: cur.execute("INSERT INTO at_cats(name,icon,ord) VALUES(%s,%s,%s)",(x["name"],x["icon"],x["ord"]))
-        cur.execute("SELECT COUNT(*) FROM at_products")
-        if cur.fetchone()[0]==0:
-            for s in SEED:
-                cur.execute("INSERT INTO at_products(title,price,old_price,category,descr,specs,photo,status,views,orders,rating,reviews,badge,created,sold_at) VALUES(%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s)",
-                  (s["title"],s["price"],s["old_price"],s["category"],s["descr"],json.dumps(s["specs"],ensure_ascii=False),s["photo"],s["status"],s["views"],s["orders"],s["rating"],s["reviews"],s["badge"],int(time.time()),int(time.time()) if s["status"]=="sold" else None))
     c.close()
 def get_cats():
     c = conn()
@@ -104,7 +78,7 @@ def del_cat(name):
         c.close()
     else: MEM["cats"]=[x for x in MEM["cats"] if x["name"]!=name]; persist()
 def row2p(r):
-    return {"id":r[0],"title":r[1],"price":int(r[2]),"old_price":int(r[3] or 0),"category":r[4],"descr":r[5],"specs":r[6],"photo":r[7],"status":r[8],"views":int(r[9]),"orders":int(r[10]),"rating":float(r[11] or 4.7),"reviews":int(r[12] or 0),"badge":r[13] or "","created":int(r[14]),"sold_at":int(r[15]) if r[15] else None}
+    return {"id":r[0],"title":r[1],"price":int(r[2]),"old_price":int(r[3] or 0),"category":r[4],"descr":r[5],"specs":r[6],"photo":r[7],"status":r[8],"views":int(r[9]),"orders":int(r[10]),"rating":float(r[11] or 0),"reviews":int(r[12] or 0),"badge":r[13] or "","created":int(r[14]),"sold_at":int(r[15]) if r[15] else None}
 def all_products():
     c = conn()
     if c:
@@ -121,7 +95,7 @@ def save_p(p):
         with c.cursor() as cur:
             cur.execute("""INSERT INTO at_products(id,title,price,old_price,category,descr,specs,photo,status,views,orders,rating,reviews,badge,created,sold_at) VALUES(%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s)
               ON CONFLICT(id) DO UPDATE SET title=EXCLUDED.title,price=EXCLUDED.price,old_price=EXCLUDED.old_price,category=EXCLUDED.category,descr=EXCLUDED.descr,specs=EXCLUDED.specs,photo=EXCLUDED.photo,status=EXCLUDED.status,views=EXCLUDED.views,orders=EXCLUDED.orders,rating=EXCLUDED.rating,reviews=EXCLUDED.reviews,badge=EXCLUDED.badge,sold_at=EXCLUDED.sold_at""",
-              (p["id"],p["title"],p["price"],p.get("old_price",0),p["category"],p["descr"],p["specs"],p["photo"],p["status"],p["views"],p["orders"],p.get("rating",4.7),p.get("reviews",0),p.get("badge",""),p["created"],p["sold_at"]))
+              (p["id"],p["title"],p["price"],p.get("old_price",0),p["category"],p["descr"],p["specs"],p["photo"],p["status"],p["views"],p["orders"],p.get("rating",0),p.get("reviews",0),p.get("badge",""),p["created"],p["sold_at"]))
         c.close()
     else:
         MEM["products"]=[x for x in MEM["products"] if x["id"]!=p["id"]]+[p]; persist()
@@ -168,7 +142,7 @@ async def check_sub(uid):
         return d.get("ok") and d["result"].get("status") in ("member","administrator","creator","restricted")
     except Exception: return False
 class PIn(BaseModel):
-    title:str; price:int; old_price:int=0; category:str; descr:str=""; specs:dict={}; photo:str=""; status:str="active"; rating:float=4.7; reviews:int=0; badge:str=""
+    title:str; price:int; old_price:int=0; category:str; descr:str=""; specs:dict={}; photo:str=""; status:str="active"; rating:float=0; reviews:int=0; badge:str=""
 class StatusIn(BaseModel): status:str
 class RegIn(BaseModel): id:str; phone:str=""; name:str="user"; username:str=""; lang:str=""
 class LangIn(BaseModel): id:str; lang:str
@@ -224,7 +198,6 @@ def products(status:str="",category:str="",q:str="",sort:str="new",avail:str="")
     if sort=="price_asc": ps.sort(key=lambda p:p["price"])
     elif sort=="price_desc": ps.sort(key=lambda p:-p["price"])
     elif sort=="popular": ps.sort(key=lambda p:-p["views"])
-    elif sort=="rating": ps.sort(key=lambda p:-p["rating"])
     else: ps.sort(key=lambda p:-p["created"])
     return {"items":ps}
 @app.get("/api/products/{pid}")
