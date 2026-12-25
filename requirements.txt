@@ -3,3 +3,4 @@ uvicorn
 aiohttp
 aiogram
 python-multipart
+pillow
