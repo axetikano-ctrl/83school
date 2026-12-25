@@ -4,6 +4,7 @@ from aiogram import Bot, Dispatcher, types, F
 from aiogram.filters import CommandStart, Command
 from aiogram.types import InlineKeyboardMarkup, InlineKeyboardButton, WebAppInfo, MenuButtonWebApp, ReplyKeyboardMarkup, KeyboardButton, ReplyKeyboardRemove, FSInputFile
 from config import BOT_TOKEN, WEBAPP_URL, CHANNEL, CHANNEL_LINK, TIKTOK, INSTAGRAM, ADMIN_IDS
+from banner import find_banner
 logging.basicConfig(level=logging.INFO); log=logging.getLogger('at-bot')
 bot=Bot(token=BOT_TOKEN); dp=Dispatcher(); flow={}
 PHONE_RE=re.compile(r"^\+?\d{9,15}$")
@@ -23,25 +24,19 @@ async def sub(uid):
     d=await api_get('/me',{"id":uid}); return bool(d.get("subscribed"))
 def lang_kb(): return InlineKeyboardMarkup(inline_keyboard=[[InlineKeyboardButton(text="🇷🇺 Русский",callback_data="lang_ru"),InlineKeyboardButton(text="🇺🇿 O'zbekcha",callback_data="lang_uz")]])
 def kb(): return InlineKeyboardMarkup(inline_keyboard=[
- [InlineKeyboardButton(text="⬜ Открыть каталог",web_app=WebAppInfo(url=WEBAPP_URL))],
+ [InlineKeyboardButton(text="🟩 Открыть каталог",web_app=WebAppInfo(url=WEBAPP_URL))],
  [InlineKeyboardButton(text="Канал",url=CHANNEL_LINK),InlineKeyboardButton(text="TikTok",url=TIKTOK)],
  [InlineKeyboardButton(text="Instagram",url=INSTAGRAM)]])
 def sub_kb(): return InlineKeyboardMarkup(inline_keyboard=[
  [InlineKeyboardButton(text="Подписаться на канал",url=CHANNEL_LINK)],
  [InlineKeyboardButton(text="✅ Я подписался — проверить",callback_data="check_sub")]])
 CKB=ReplyKeyboardMarkup(resize_keyboard=True,one_time_keyboard=True,keyboard=[[KeyboardButton(text="📱 Отправить контакт",request_contact=True)]])
-def banner_path():
-    try:
-        from banner import ensure_banner
-        return ensure_banner()
-    except Exception as e:
-        log.warning("banner unavailable: %s",e); return None
 async def send_banner(m,caption,markup):
-    p=banner_path()
+    p=find_banner()
     if p:
         try:
             await m.answer_photo(FSInputFile(p),caption=caption,parse_mode="HTML",reply_markup=markup); return
-        except Exception as e: log.warning("send photo failed %s",e)
+        except Exception as e: log.warning("photo failed %s",e)
     await m.answer(caption,parse_mode="HTML",reply_markup=markup)
 async def welcome(m,lang):
     cap={"ru":"🔊 <b>AudioTehnika.UZ</b>\nТолько колонки. Только мощный звук.\nПокупка — по звонку: позвони и договорись.\nДоставка по всему Узбекистану.\n\n👇 Открывай каталог:",
@@ -85,7 +80,7 @@ async def on_contact(m:types.Message):
     await m.answer("✅ Регистрация пройдена / Ro'yxatdan o'tdingiz.",reply_markup=ReplyKeyboardRemove()); await welcome(m,lang)
 @dp.message(Command("admin"))
 async def admin(m:types.Message):
-    if str(m.from_user.id) not in ADMIN_IDS: return await m.answer("⛔ Только админ")
+    if str(m.from_user.id) not in ADMIN_IDS: return await m.answer("⛔ Только админ. Твой id: "+str(m.from_user.id)+" — добавь в ADMIN_IDS.")
     await send_banner(m,"🛠 Админ-панель внутри каталога (вкладка «Админ»):",kb())
 @dp.message(Command("id"))
 async def myid(m:types.Message): await m.answer(f"🆔 {m.from_user.id}")
